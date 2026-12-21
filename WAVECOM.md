@@ -4,6 +4,12 @@ A `wavecom` ág alapja a Moonlight Web Stream `v3.1.0`. A magyar lejátszó a Pl
 
 A lejátszó az első gesztusra próbálja elindítani a hangot, kezeli a teljes képernyőt, és megerősítést kér kilépéskor. A menüben elérhető a teljes GPL licenc és a forráskód. A kliens nem naplózza az érzékeny kapcsolati és bemeneti adatokat. Az ICE jelölteket a `Location` megérkezésétől sorban küldi. A játékban lenyomott egérgomb felengedését a vezérlősáv fölött is továbbítja.
 
+## Egérkurzor játék közben
+
+A lejátszó a játékterületen, a videón és a bemeneti rétegen alapból elrejti a helyi kurzort (`cursor: none`). Egérmozgásra a kurzor a vezérlősávval együtt jelenik meg. Három másodperc tétlenség után a sávval együtt eltűnik, ha a fókusz nincs a sávon, és nincs nyitott párbeszédablak. A sáv és a párbeszédablakok fölött a kurzor látható marad.
+
+Az F2 és az érintés továbbra is megnyitja a sávot, de önmagában egyik sem jeleníti meg a helyi kurzort a játékterületen. Egérzárolás közben a böngésző kezeli a kurzort. A zárolás feloldása után a következő egérmozgás jeleníti meg újra. Az egérmozgás és a kattintások továbbítása, valamint az érintéses vezérlés változatlan.
+
 ## Kilépési üzenet
 
 A beágyazott lejátszó a saját eredetét adja meg a szülőablaknak küldött üzenet céljaként.

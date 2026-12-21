@@ -27,6 +27,12 @@ body.stream::before, #sidebar-root, .video-stats, .wc[hidden], .wc [hidden] {
 }
 
 #input { outline: none; }
+@media (any-pointer: fine) {
+    .wc-cursor-hidden :is(#root, #root .video-stream, #input) {
+        cursor: none;
+    }
+}
+
 #root .stream-keyboard-simulated, #root .stream-keyboard-simulated-key, #root .stream-keyboard-native button {
     background: var(--surface);
     border-color: var(--line);

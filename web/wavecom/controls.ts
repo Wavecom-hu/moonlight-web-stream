@@ -44,15 +44,20 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
         player?.exit()
     }
 
+    function hideGameCursor() {
+        document.body.classList.toggle("wc-cursor-hidden", !!player)
+    }
     function hide(restoreFocus = true) {
         window.clearTimeout(timer)
         actions.hidden = bar.hidden = true
+        hideGameCursor()
         toggle.setAttribute("aria-expanded", "false")
         if (restoreFocus) player?.focusGame()
     }
-    function reveal() {
+    function reveal(showCursor = false) {
         if (!player || about.open || confirm.open) return
         bar.hidden = false
+        if (showCursor) document.body.classList.remove("wc-cursor-hidden")
         window.clearTimeout(timer)
         timer = window.setTimeout(() => {
             if (!bar.contains(document.activeElement) && !about.open && !confirm.open) {
@@ -71,8 +76,13 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
     bar.addEventListener("focusout", () => {
         if (!bar.hidden) reveal()
     })
-    window.addEventListener("mousemove", reveal, true)
-    window.addEventListener("touchstart", reveal, { capture: true, passive: true })
+    window.addEventListener("pointermove", event => {
+        if (event.pointerType === "mouse" && !document.pointerLockElement) reveal(true)
+    }, true)
+    document.addEventListener("pointerlockchange", () => {
+        if (document.pointerLockElement) hideGameCursor()
+    })
+    window.addEventListener("touchstart", () => reveal(), { capture: true, passive: true })
     confirm.onclose = () => hide()
     about.onclose = () => hide()
     fullscreen.onclick = () => {
@@ -135,6 +145,7 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
     return {
         connected(callbacks: PlayerActions, context?: AudioContext) {
             player = callbacks
+            hideGameCursor()
             status.hidden = true
             const audio = document.querySelector<HTMLAudioElement>("audio.audio-stream")
             const track = audio?.srcObject instanceof MediaStream ? audio.srcObject.getAudioTracks()[0] : undefined
