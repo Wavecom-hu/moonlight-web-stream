@@ -52,12 +52,12 @@
     </section>
 
     <button id="wc-audio" class="wc" hidden>Hang bekapcsolása</button>
-    <div id="wc-save" class="wc" role="status" hidden>Mentsd el a játékot!</div>
+    <div id="wc-save" role="status" aria-atomic="true"></div>
     <nav id="wc-bar" class="wc" aria-label="Játékvezérlés" hidden>
         <button id="wc-toggle" aria-controls="wc-actions" aria-expanded="false" aria-keyshortcuts="F2">Vezérlés (F2)</button>
         <div id="wc-actions" hidden>
             <strong class="wc-logo">Wavecom <span>Play</span></strong>
-            <span id="wc-time" hidden>Hátralévő idő <output></output></span>
+            <span id="wc-time"></span>
             <button id="wc-fullscreen">Teljes képernyő</button>
             <button class="wc-source">Forráskód és licenc</button>
             <button id="wc-exit">Kilépés</button>

@@ -1,9 +1,19 @@
 // Wavecom Play, 2026-12-21, GPL-3.0-or-later
-import { en, type Translations } from "./en"
+import type { Translations } from "./en"
 
-// A lejátszón kívüli kezelőoldalak megtartják az eredeti szöveget.
-export const hu: Translations = {
-    ...en,
+function duration(ms: number) {
+    if (ms >= 120_000) return `${Math.ceil(ms / 60_000)} perc`
+    const seconds = Math.ceil(ms / 1000)
+    return `${Math.floor(seconds / 60)} perc ${seconds % 60} másodperc`
+}
+
+export const playbackText = {
+    time: (ms: number | null) => ms === null ? "Idő frissítése…" : `Hátralévő idő: ${duration(ms)}`,
+    save: "Mentsd el a játékot!",
+    left: (ms: number) => `Még ${duration(ms)} van hátra.`,
+}
+
+export const hu: Pick<Translations, "stream" | "modal" | "common"> = {
     stream: {
         missingHostOrApp: "Hiányos indítási adatok. Indítsd újra a játékot az ügyfélkapuból.",
         fullscreenUnsupported: "Nem sikerült teljes képernyőre váltani. Ablakban folytathatod a játékot.",

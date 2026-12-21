@@ -136,13 +136,30 @@ body:has(.stream-keyboard-simulated:not(.hidden)) #wc-bar {
     background: var(--brand);
     color: #15181d;
 }
+#wc-time:empty { display: none; }
+#wc-time, #wc-save {
+    font-variant-numeric: tabular-nums;
+}
 #wc-save {
-    top: 5rem;
+    top: max(1rem, env(safe-area-inset-top));
     pointer-events: none;
+    user-select: none;
+    box-sizing: border-box;
+    text-align: center;
+}
+#wc-audio:not([hidden]) + #wc-save {
+    top: calc(max(1rem, env(safe-area-inset-top)) + 3.5rem);
+}
+#wc-save:not(:empty) {
     color: #f0bd4f;
-    background: #3c2e0c;
-    padding: .75rem 1rem;
-    border-radius: 6px;
+    background: rgb(60 46 12 / 94%);
+    padding: .6rem 1rem;
+    border-radius: 12px;
+    font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+    #wc-save:not(:empty) { animation: wc-save-in 160ms ease-out; }
+    @keyframes wc-save-in { from { opacity: 0; } to { opacity: 1; } }
 }
 #wc-leave, #wc-exit { color: #ffb680; }
 

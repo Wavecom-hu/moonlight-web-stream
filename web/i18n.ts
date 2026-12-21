@@ -15,7 +15,7 @@ export type Language = "hu" | "en" | "zh-CN" | "pt-BR" | "fr-FR" | "ko-KR" | "ja
 export type { Translations }
 
 const locales: Record<Language, Translations> = {
-    "hu": hu,
+    "hu": { ...en, ...hu },
     "en": en,
     "zh-CN": zhCN,
     "pt-BR": ptBR,

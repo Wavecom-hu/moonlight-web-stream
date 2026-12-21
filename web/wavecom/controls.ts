@@ -1,5 +1,7 @@
 // Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import license from "../../LICENSE"
+import { playbackText } from "../locales/hu"
+import { watchPlaybackTime } from "./time"
 
 declare const WAVECOM_SOURCE_URL: string
 
@@ -17,12 +19,17 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
     const toggle = document.getElementById("wc-toggle")!
     const actions = document.getElementById("wc-actions")!
     const audioButton = document.getElementById("wc-audio")!
+    const time = document.getElementById("wc-time")!
+    const save = document.getElementById("wc-save")!
+    const left = document.createElement("span")
+    left.setAttribute("aria-live", "off")
     const fullscreen = document.getElementById("wc-fullscreen")!
     const about = document.querySelector<HTMLDialogElement>("#wc-about")!
     const confirm = document.querySelector<HTMLDialogElement>("#wc-confirm")!
     let player: PlayerActions | undefined
     let timer: number | undefined
     let interacted = false
+    let stopTime: (() => void) | undefined
 
     for (const element of document.querySelectorAll<HTMLElement>(".wc")) {
         stopPropagationOn(element)
@@ -147,6 +154,17 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
             player = callbacks
             hideGameCursor()
             status.hidden = true
+            stopTime ??= watchPlaybackTime(({ remainingMs, saving }) => {
+                const label = playbackText.time(remainingMs)
+                if (time.textContent !== label) time.textContent = label
+                if (saving && remainingMs !== null) {
+                    const text = playbackText.left(remainingMs)
+                    if (left.textContent !== text) left.textContent = text
+                    if (!save.firstChild) save.append(playbackText.save, " ", left)
+                } else if (save.firstChild) {
+                    save.replaceChildren()
+                }
+            })
             const audio = document.querySelector<HTMLAudioElement>("audio.audio-stream")
             const track = audio?.srcObject instanceof MediaStream ? audio.srcObject.getAudioTracks()[0] : undefined
             const update = () => {
@@ -169,6 +187,7 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
             }
         },
         ended(message: string) {
+            stopTime?.()
             player = undefined
             confirm.close()
             hide()

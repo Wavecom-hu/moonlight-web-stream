@@ -10,6 +10,26 @@ A lejátszó a játékterületen, a videón és a bemeneti rétegen alapból elr
 
 Az F2 és az érintés továbbra is megnyitja a sávot, de önmagában egyik sem jeleníti meg a helyi kurzort a játékterületen. Egérzárolás közben a böngésző kezeli a kurzort. A zárolás feloldása után a következő egérmozgás jeleníti meg újra. Az egérmozgás és a kattintások továbbítása, valamint az érintéses vezérlés változatlan.
 
+## Hátralévő idő és mentési jelzés (w3)
+
+A kapcsolat felépülésekor a beágyazott lejátszó bekapcsolja az üzenetfigyelőt, majd egyszer elküldi a `{ type: "player_ready" }` üzenetet a szülőnek. A cél a `location.origin`. Csak akkor fogad üzenetet, ha `event.source === window.parent` és `event.origin === location.origin`. Önálló lapon az időjelzés inaktív.
+
+Az üzenetek közvetlenül átadott objektumok. Pontosan a táblázatban felsorolt saját mezőket tartalmazhatják, és minden szám biztonságos egész. Az `until` a játékidő végének pozitív UTC időbélyege ezredmásodpercben.
+
+| `type` | További mezők | Fogadás |
+|---|---|---|
+| `playback_time` | `seq`, `until`, `remainingMs` | A sorszám pozitív és növekvő, értékeket átugorhat. A maradék legalább nulla. |
+| `save_schedule` | `until`, `thresholds` | Az aktuális lejárat küszöbei percben, 1 és 525600 között, szigorúan csökkenő sorrendben. Az üres lista kikapcsolja a jelzést. |
+| `save_notice` | `until`, `thresholds` | Az aktuális ütemezés nem üres részhalmaza, azonos lejárattal és sorrenddel. Több küszöb együtt egy jelzést ad. |
+
+Az első érvényes mintáig a nyitott vezérlősávban „Idő frissítése…” látszik. A lejátszó a minta átvétele óta eltelt időt a `performance.now()` alapján vonja le, háttérből visszatérve azonnal újraszámol. A kijelzés két perctől megkezdett perceket, alatta percet és megkezdett másodpercet mutat. Nullánál megáll. Ugyanahhoz a lejárathoz csak a kisebb maradékot veszi át. Frissebb sorszámú, eltérő lejáratú mintánál törli a régi ütemezést és jelzéseket, visszavont hosszabbításkor is. Az adatok csak memóriában élnek.
+
+A szülő időzíti a mentési jelzéseket. Ütemezés nélkül is láthatod az időt. A felső sáv zárt vezérlés mellett is megjelenik az aktuális maradékkal. Körülbelül 12 másodpercig látható, az utolsó küszöbnél a játék végéig. A `role="status"` jelzéshez nem kell fókuszt váltanod, a kattintás a játékhoz jut. A mentést te végzed a játékban. Bontáskor a lejátszó eltünteti a jelzést, leállítja a frissítést és eltávolítja a figyelőket. Az idő kijelzése önmagában nem bontja a kapcsolatot.
+
+### Ellenőrzés
+
+Node.js 26 alatt futtasd az `npm run test:wavecom` parancsot. A beépített tesztfuttatóval a próbák csomagtelepítés és fordítás nélkül futnak. A valódi lejátszóban külön próbáld ki az F2 billentyűt, az automatikus elrejtést, az egérzárolást, a hangot, a kontrolleres játékot és a kilépés megerősítését aktív jelzés közben is. Képernyőolvasóval ellenőrizd a jelzés felolvasását, csökkentett mozgás mellett pedig az azonnali megjelenést.
+
 ## Kilépési üzenet
 
 A beágyazott lejátszó a saját eredetét adja meg a szülőablaknak küldött üzenet céljaként.
