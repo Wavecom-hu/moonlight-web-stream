@@ -1,0 +1,52 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
+import { en, type Translations } from "./en"
+
+// A lejátszón kívüli kezelőoldalak megtartják az eredeti szöveget.
+export const hu: Translations = {
+    ...en,
+    stream: {
+        missingHostOrApp: "Hiányos indítási adatok. Indítsd újra a játékot az ügyfélkapuból.",
+        fullscreenUnsupported: "Nem sikerült teljes képernyőre váltani. Ablakban folytathatod a játékot.",
+        fullscreenEscapeHint: "Az ablakhoz való visszatéréshez tartsd lenyomva az Esc billentyűt.",
+        pointerLockUnsupported: "Az egérzár nem érhető el.",
+        connecting: "Kapcsolódás…",
+        showLogs: "Napló megjelenítése",
+        hideLogs: "Napló elrejtése",
+        close: "Bezárás",
+        autoFullscreenPrompt: "Teljes képernyőre váltasz?",
+        connectionComplete: "Sikerült kapcsolódni.",
+        serverMessage: () => "Megszakadt a kapcsolat. Indítsd újra a játékot az ügyfélkapuból.",
+        sendKeycode: "Billentyűkód küldése",
+        lockMouse: "Egér zárolása",
+        keyboard: "Billentyűzet",
+        hideKeyboard: "Billentyűzet elrejtése",
+        fullscreen: "Teljes képernyő",
+        stats: "Statisztika",
+        exit: "Kilépés",
+        mouseMode: "Egérmód",
+        touchMode: "Érintési mód",
+        relative: "Relatív",
+        follow: "Követés",
+        pointAndDrag: "Kijelölés és húzás",
+        touch: "Érintés",
+        localCursor: "Helyi mutató",
+        selectKeycode: "Billentyűkód kiválasztása",
+        rootNotFound: "A lejátszó nem tölthető be.",
+    },
+    modal: {
+        ok: "Rendben",
+        cancel: "Mégse",
+        login: "Bejelentkezés",
+        username: "Felhasználónév",
+        password: "Jelszó",
+        passwordAsFile: "Jelszó fájlból",
+    },
+    common: {
+        openFile: "Fájl megnyitása",
+        notSelected: "(Nincs kiválasztva)",
+        missingContextMenu: "A helyi menü nem érhető el.",
+        missingModalParent: "A párbeszédablak nem nyitható meg.",
+        missingModalOverlay: "A párbeszédablak háttere nem érhető el.",
+        missingSidebar: "Az oldalsáv nem érhető el.",
+    },
+}

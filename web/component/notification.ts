@@ -1,3 +1,4 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { Component } from "./index"
 import { ERROR_IMAGE, INFO_IMAGE, WARN_IMAGE } from "../resources/index"
 import { ListComponent } from "./list"
@@ -6,6 +7,7 @@ type NotificationLevel = "error" | "warn" | "info"
 
 const ERROR_REMOVAL_TIME_MS = 10000
 
+const isPlayer = document.documentElement.classList.contains("stream")
 const notificationListElement = document.getElementById("notification-list")
 const notificationListComponent = new ListComponent<NotificationComponent>([], { listClasses: ["notification-list"], elementLiClasses: ["notification-element"] })
 if (notificationListElement) {
@@ -15,10 +17,12 @@ if (notificationListElement) {
 let alertedNotificationListNotFound = false
 
 export function showNotification(message: string, level: NotificationLevel = "error", errorObject?: any) {
-    console.error(message, errorObject)
+    if (!isPlayer) {
+        console.error(message, errorObject)
+    }
 
     if (!notificationListElement) {
-        if (!alertedNotificationListNotFound) {
+        if (!isPlayer && !alertedNotificationListNotFound) {
             alert("couldn't find the notification element")
             alertedNotificationListNotFound = true
         }
@@ -31,10 +35,8 @@ export function showNotification(message: string, level: NotificationLevel = "er
         error = new NotificationComponent(message, ERROR_IMAGE)
     } else if (level == "warn") {
         error = new NotificationComponent(message, WARN_IMAGE)
-    } else if (level = "info") {
-        error = new NotificationComponent(message, INFO_IMAGE)
     } else {
-        error = new NotificationComponent(`Unknown notification level (\"${level}\") for message: ${message}`, ERROR_IMAGE)
+        error = new NotificationComponent(message, INFO_IMAGE)
     }
 
     notificationListComponent.append(error)
@@ -44,10 +46,19 @@ export function showNotification(message: string, level: NotificationLevel = "er
     }, ERROR_REMOVAL_TIME_MS)
 }
 
+function handlePlayerError(event: Event) {
+    if (!isPlayer) return false
+    event.preventDefault()
+    showNotification("Hiba történt a lejátszás közben. Ha a hiba megmarad, indítsd újra a játékot az ügyfélkapuból.")
+    return true
+}
+
 function handleError(event: ErrorEvent) {
+    if (handlePlayerError(event)) return
     showNotification(`${event.error}`, "error", event)
 }
 function handleRejection(event: PromiseRejectionEvent) {
+    if (handlePlayerError(event)) return
     showNotification(`${event.reason}`, "error", event)
 }
 

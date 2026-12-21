@@ -1,5 +1,7 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import webpack from "webpack";
 import HtmlWebpackPlugin from 'html-webpack-plugin';
 import CopyPlugin from "copy-webpack-plugin";
 
@@ -8,6 +10,12 @@ import CopyPlugin from "copy-webpack-plugin";
 // (Node 20.11+ supports import.meta.dirname and import.meta.filename.)
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Kiadáskor a teljes, verzióhoz kötött forrásarchívum címét kell megadni.
+const sourceUrl = new URL(process.env.WAVECOM_SOURCE_URL ?? "https://github.com/Wavecom-hu/moonlight-web-stream");
+if (sourceUrl.protocol !== "https:" || sourceUrl.username || sourceUrl.password) {
+    throw new Error("A WAVECOM_SOURCE_URL nyilvános HTTPS-cím legyen.");
+}
 
 export default {
     entry: {
@@ -19,6 +27,7 @@ export default {
     },
     module: {
         rules: [
+            { test: /[\\/]LICENSE$/, type: "asset/source" },
             {
                 test: /\.tsx?$/,
                 use: "ts-loader",
@@ -47,6 +56,7 @@ export default {
         ],
     },
     plugins: [
+        new webpack.DefinePlugin({ WAVECOM_SOURCE_URL: JSON.stringify(sourceUrl.href) }),
         new HtmlWebpackPlugin({
             filename: 'index.html',
             template: './web/index.html',
@@ -58,8 +68,7 @@ export default {
             filename: 'stream.html',
             template: './web/stream.html',
             chunks: ['stream'],
-            scriptLoading: 'blocking',
-            favicon: "./web/resources/moonlight.svg"
+            scriptLoading: 'blocking'
         }),
         new HtmlWebpackPlugin({
             filename: 'admin.html',

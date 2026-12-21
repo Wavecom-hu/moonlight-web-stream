@@ -1,3 +1,4 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { Api, apiWebRTCConfiguration, apiWebRTCOffer } from "../api"
 import { Component } from "../component/index"
 import { Settings, TransportType } from "../component/settings_menu"
@@ -149,22 +150,19 @@ export class Stream implements Component {
         // Stream Stats
         this.stats = new StreamStats(this.logger)
 
-        this.startConnection()
+        this.startConnection().catch(() => this.debugLog("", { type: "fatal" }))
     }
 
-    private debugLog(message: string, additional?: LogMessageInfo) {
-        for (const line of message.split("\n")) {
-            const event: InfoEvent = new CustomEvent("stream-info", {
-                detail: { type: "addDebugLine", line, additional }
-            })
-
-            this.eventTarget.dispatchEvent(event)
-        }
+    private debugLog(_message: string, additional?: LogMessageInfo) {
+        // Csak az állapot jusson a felületre, nyers diagnosztika soha.
+        if (!additional?.type) return
+        const event: InfoEvent = new CustomEvent("stream-info", {
+            detail: { type: "addDebugLine", line: "", additional }
+        })
+        this.eventTarget.dispatchEvent(event)
     }
 
     async startConnection() {
-        this.debugLog(`Permissions: ${JSON.stringify(this.permissions)}`)
-
         const desiredTransport = this.transportOverride ?? this.settings.dataTransport
         this.debugLog(`Using transport: ${desiredTransport}`)
 
@@ -260,12 +258,13 @@ export class Stream implements Component {
             transport.onclose = resolve
         })
 
-        const options = await this.createTransportOptions()
-        if (!options) {
-            return "failednoconnect"
-        }
-
         try {
+            const options = await this.createTransportOptions()
+            if (!options) {
+                await transport.close()
+                return "failednoconnect"
+            }
+
             // Create offer
             const offer = await transport.createOffer(options)
 
@@ -276,9 +275,7 @@ export class Stream implements Component {
 
             // Apply answer
             await transport.setAnswer(answer)
-        } catch (error) {
-            this.debugLog(`failed to connect using webrtc because ${error}`)
-
+        } catch {
             await transport.close()
             return "failednoconnect"
         }
@@ -298,7 +295,7 @@ export class Stream implements Component {
         ])
         if (typeof connectData == "string") {
             this.debugLog(`webrtc connection failed: ${connectData}`)
-            await transport.close()
+            await this.stop()
             // connection failed
             return connectData
         }
@@ -371,7 +368,7 @@ export class Stream implements Component {
         this.input.onStreamStart(connectData.capabilities, [connectData.videoSetup.width, connectData.videoSetup.height])
 
         if (this.settings.microphone && !connectData.microphoneType) {
-            const micUnsupportedMessage = "Microphone is not supported by the host or the data transport option"
+            const micUnsupportedMessage = "A mikrofon ezen a kapcsolaton nem érhető el."
             this.logger.debug(micUnsupportedMessage)
             showNotification(micUnsupportedMessage)
         }
@@ -562,9 +559,11 @@ export class Stream implements Component {
     }
 
     async stop(): Promise<boolean> {
-        // Stop transport
-        await this.transport?.close()
+        this.stats.setEnabled(false)
+        this.input.onStreamStop()
+        const transport = this.transport
         this.transport = null
+        await transport?.close()
 
         return true
     }
@@ -576,18 +575,9 @@ export class Stream implements Component {
                 const reason = packet.inner.reason
                 const graceful = reason.tag == TerminationReason_Tags.Long && reason.inner[0] == 0x80030023
 
-                // close the transport
-                this.stop()
-
-                let message = null
-                if (graceful) {
-                    message = "The host ended the stream gracefully."
-                } else {
-                    message = `The host ended the stream (code 0x${reason.inner[0].toString(16)})`
-                }
-
+                // A lejátszó a bontás után értesíti a szülőablakot.
                 const event: InfoEvent = new CustomEvent("stream-info", {
-                    detail: { type: "streamEnded", graceful, message }
+                    detail: { type: "streamEnded", graceful, message: null }
                 })
 
                 this.eventTarget.dispatchEvent(event)

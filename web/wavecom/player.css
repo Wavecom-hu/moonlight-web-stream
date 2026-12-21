@@ -1,0 +1,177 @@
+/* Wavecom Play, 2026-12-21, GPL-3.0-or-later */
+html.stream, body.stream, #root {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    overflow: hidden;
+    background: #000;
+}
+
+body.stream {
+    --brand: #ff801d;
+    --ink: #e8ebef;
+    --surface: #171b21;
+    --line: #2a313b;
+    --display: "Lexend Variable", Lexend, "Inter Variable", Inter, system-ui, sans-serif;
+    color: var(--ink);
+    font: 1rem/1.45 "Inter Variable", Inter, system-ui, sans-serif;
+    text-shadow: none;
+}
+
+body.stream::before, #sidebar-root, .video-stats, .wc[hidden], .wc [hidden] {
+    display: none !important;
+}
+
+#input { outline: none; }
+#root .stream-keyboard-simulated, #root .stream-keyboard-simulated-key, #root .stream-keyboard-native button {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--ink);
+    box-shadow: none;
+    font-family: inherit;
+}
+#root .stream-keyboard-simulated-key {
+    font-size: clamp(.55rem, 1.15vw, 1rem);
+    overflow-wrap: anywhere;
+}
+#root .stream-keyboard-simulated-key:is(:hover, :active, .toggle-on) {
+    border-color: var(--brand);
+    color: var(--brand);
+}
+body:has(.stream-keyboard-simulated:not(.hidden)) #wc-bar {
+    bottom: auto;
+    top: 4.5rem;
+}
+
+#root .video-stream {
+    top: var(--stream-video-middle, 50%);
+    width: 100%;
+    height: var(--stream-video-height, 100%);
+    max-height: 100%;
+    object-position: center;
+    object-fit: contain;
+    transition: none;
+}
+
+.wc, .wc * { box-sizing: border-box; }
+.wc .wc-logo, .wc h2, #wc-time {
+    font-family: var(--display);
+    letter-spacing: -0.025em;
+    text-shadow: none;
+}
+.wc-logo { white-space: nowrap; font-weight: 900; }
+.wc-logo span, .wc a, .wc summary { color: var(--brand); }
+.wc summary { cursor: pointer; }
+.wc button, button.wc, .wc button:hover:not(:disabled), button.wc:hover:not(:disabled) {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: none;
+    transform: none;
+    padding: .55rem .85rem;
+    margin: 0;
+    min-height: 44px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wc button:hover:not(:disabled), button.wc:hover:not(:disabled),
+.wc :focus-visible, .wc:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+#wc-status {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    text-align: center;
+    background: #0e1115;
+    overflow: auto;
+}
+#wc-status h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); }
+#wc-message { max-width: 40ch; margin: 1rem auto 1.5rem; }
+
+#wc-bar, #wc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: .6rem;
+}
+#wc-bar, #wc-audio, #wc-save {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1100;
+    width: max-content;
+    max-width: 96%;
+}
+#wc-bar {
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    max-height: 80%;
+    overflow: auto;
+    border-radius: 12px;
+    padding: .6rem;
+    background: rgb(23 27 33 / 92%);
+}
+#wc-bar .wc-logo { margin: 0 .5rem; font-size: 1.15rem; }
+#wc-audio {
+    top: max(1rem, env(safe-area-inset-top));
+    background: var(--brand);
+    color: #15181d;
+}
+#wc-save {
+    top: 5rem;
+    pointer-events: none;
+    color: #f0bd4f;
+    background: #3c2e0c;
+    padding: .75rem 1rem;
+    border-radius: 6px;
+}
+#wc-leave, #wc-exit { color: #ffb680; }
+
+dialog.wc {
+    width: min(36rem, 94%);
+    max-height: 90%;
+    padding: clamp(1rem, 4vw, 2rem);
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+}
+dialog.wc::backdrop { background: rgb(0 0 0 / 70%); }
+dialog.wc h2 { margin-top: 0; }
+dialog.wc details { margin-bottom: 1rem; }
+dialog.wc pre {
+    max-height: 40vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    user-select: text;
+}
+#wc-address { user-select: text; }
+#notification-list { pointer-events: none; }
+#notification-list .notification-list {
+    top: 4.5rem;
+    bottom: auto;
+    z-index: 1300;
+    max-width: 90%;
+    margin: 0 1rem;
+    padding: 0;
+}
+#notification-list .notification-element {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--brand);
+    box-shadow: none;
+}

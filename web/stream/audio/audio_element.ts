@@ -1,3 +1,4 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { globalObject } from "../../util"
 import { Pipe, PipeInfo } from "../pipeline/index"
 import { addPipePassthrough } from "../pipeline/pipes"
@@ -55,7 +56,12 @@ export class AudioElementPlayer implements TrackAudioPlayer {
     }
 
     onUserInteraction(): void {
-        this.audioElement.muted = false
+        const audio = this.audioElement
+        audio.muted = false
+        if (audio.paused) {
+            // Elutasításkor a jelzés megmarad, a következő gesztus újra próbálkozik.
+            void audio.play().catch(() => {})
+        }
     }
 
     mount(parent: HTMLElement): void {

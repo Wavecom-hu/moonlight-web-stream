@@ -1,0 +1,162 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
+import license from "../../LICENSE"
+
+declare const WAVECOM_SOURCE_URL: string
+
+type PlayerActions = {
+    focusGame(): void
+    releaseKeys(): void
+    enableAudio(): void
+    toggleFullscreen(): void
+    exit(): void
+}
+
+export function createControls(stopPropagationOn: (element: HTMLElement) => void) {
+    const status = document.getElementById("wc-status")!
+    const bar = document.getElementById("wc-bar")!
+    const toggle = document.getElementById("wc-toggle")!
+    const actions = document.getElementById("wc-actions")!
+    const audioButton = document.getElementById("wc-audio")!
+    const fullscreen = document.getElementById("wc-fullscreen")!
+    const about = document.querySelector<HTMLDialogElement>("#wc-about")!
+    const confirm = document.querySelector<HTMLDialogElement>("#wc-confirm")!
+    let player: PlayerActions | undefined
+    let timer: number | undefined
+    let interacted = false
+
+    for (const element of document.querySelectorAll<HTMLElement>(".wc")) {
+        stopPropagationOn(element)
+        element.addEventListener("paste", event => event.stopPropagation())
+        element.addEventListener("focusin", () => player?.releaseKeys())
+    }
+
+    about.querySelector("pre")!.textContent = license
+    about.querySelector("a")!.href = WAVECOM_SOURCE_URL
+    document.getElementById("wc-address")!.textContent = WAVECOM_SOURCE_URL
+    for (const button of document.querySelectorAll(".wc-source")) {
+        button.addEventListener("click", () => about.showModal())
+    }
+    document.getElementById("wc-close")!.onclick = () => about.close()
+    document.getElementById("wc-exit")!.onclick = () => confirm.showModal()
+    document.getElementById("wc-continue")!.onclick = () => confirm.close()
+    document.getElementById("wc-leave")!.onclick = () => {
+        confirm.close()
+        player?.exit()
+    }
+
+    function hide(restoreFocus = true) {
+        window.clearTimeout(timer)
+        actions.hidden = bar.hidden = true
+        toggle.setAttribute("aria-expanded", "false")
+        if (restoreFocus) player?.focusGame()
+    }
+    function reveal() {
+        if (!player || about.open || confirm.open) return
+        bar.hidden = false
+        window.clearTimeout(timer)
+        timer = window.setTimeout(() => {
+            if (!bar.contains(document.activeElement) && !about.open && !confirm.open) {
+                hide(false)
+            }
+        }, 3000)
+    }
+    function toggleBar() {
+        if (!actions.hidden) return hide()
+        reveal()
+        actions.hidden = false
+        toggle.setAttribute("aria-expanded", "true")
+        fullscreen.focus()
+    }
+    toggle.onclick = toggleBar
+    bar.addEventListener("focusout", () => {
+        if (!bar.hidden) reveal()
+    })
+    window.addEventListener("mousemove", reveal, true)
+    window.addEventListener("touchstart", reveal, { capture: true, passive: true })
+    confirm.onclose = () => hide()
+    about.onclose = () => hide()
+    fullscreen.onclick = () => {
+        player?.toggleFullscreen()
+        hide()
+    }
+    document.addEventListener("fullscreenchange", () => {
+        fullscreen.textContent = document.fullscreenElement ? "Vissza ablakba" : "Teljes képernyő"
+    })
+
+    // A böngésző a teljes képernyő kérésekor felhasználhatja a gesztust.
+    // A hangot előtte, a vezérlőkön és a játékterületen is próbáljuk indítani.
+    function enableAudio() {
+        interacted = true
+        if (!audioButton.hidden) player?.enableAudio()
+    }
+    for (const event of ["mousedown", "touchend", "keydown", "click"]) {
+        window.addEventListener(event, e => {
+            // A hanggomb az egér felengedése előtt ne tűnjön el.
+            if (e.target !== audioButton || event === "click" || event === "keydown") enableAudio()
+        }, true)
+    }
+
+    const localKeys = new Set<string>()
+    window.addEventListener("keydown", event => {
+        const dialog = about.open ? about : confirm.open ? confirm : null
+        const back = event.key === "BrowserBack" || event.key === "GoBack" ||
+            event.keyCode === 10009 || event.keyCode === 461
+        const menu = event.key === "F2" || back
+        const local = event.target instanceof Element && event.target.closest(".wc")
+        if (local || menu) localKeys.add(event.code || event.key)
+        if (menu || (event.key === "Escape" && (dialog || bar.contains(document.activeElement)))) {
+            event.preventDefault()
+            event.stopPropagation()
+            if (event.repeat) return
+            if (dialog) dialog.close()
+            else if (player) toggleBar()
+        } else if (local && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+            const buttons = Array.from(local.querySelectorAll<HTMLElement>("button, a, summary"))
+                .filter(button => button.getClientRects().length > 0)
+            const index = buttons.indexOf(document.activeElement as HTMLElement)
+            const step = event.key === "ArrowRight" ? 1 : -1
+            buttons[(index + step + buttons.length) % buttons.length]?.focus()
+            event.preventDefault()
+        }
+    }, true)
+    // Az Enter lenyomása közben a fókusz már visszakerülhetett a játékra.
+    window.addEventListener("keyup", event => {
+        if (localKeys.delete(event.code || event.key)) event.stopPropagation()
+    }, true)
+    window.addEventListener("blur", () => localKeys.clear())
+
+    return {
+        connected(callbacks: PlayerActions, context?: AudioContext) {
+            player = callbacks
+            status.hidden = true
+            const audio = document.querySelector<HTMLAudioElement>("audio.audio-stream")
+            const track = audio?.srcObject instanceof MediaStream ? audio.srcObject.getAudioTracks()[0] : undefined
+            const update = () => {
+                const playing = audio ? !audio.paused && !audio.muted && !audio.ended &&
+                    audio.volume > 0 && !audio.error && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+                    (!track || (track.enabled && !track.muted && track.readyState === "live")) : !!context
+                audioButton.hidden = !player || (playing && (!context || context.state === "running"))
+                if (audioButton.hidden && document.activeElement === audioButton) player?.focusGame()
+            }
+            for (const event of ["playing", "pause", "ended", "volumechange", "emptied", "error", "waiting"]) {
+                audio?.addEventListener(event, update)
+            }
+            for (const event of ["mute", "unmute", "ended"]) track?.addEventListener(event, update)
+            context?.addEventListener("statechange", update)
+            update()
+            if (interacted) enableAudio()
+            if (!about.open) {
+                player.focusGame()
+                reveal()
+            }
+        },
+        ended(message: string) {
+            player = undefined
+            confirm.close()
+            hide()
+            audioButton.hidden = true
+            document.getElementById("wc-message")!.textContent = message
+            status.hidden = false
+        },
+    }
+}

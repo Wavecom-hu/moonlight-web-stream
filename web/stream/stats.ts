@@ -1,3 +1,4 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { globalObject } from "../util"
 import { Logger } from "./log"
 import { Pipe } from "./pipeline/index"
@@ -123,11 +124,11 @@ export class StreamStats {
             return
         }
 
-        const stats = await this.transport?.getStats()
-        for (const key in stats) {
-            const value = stats[key]
-
-            this.statsData.transport[key] = value
+        // A hiányzó értéket ne pótolja az előző minta.
+        try {
+            this.statsData.transport = await this.transport.getStats()
+        } catch {
+            this.statsData.transport = {}
         }
     }
     private async updateVideoStats() {

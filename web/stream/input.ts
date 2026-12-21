@@ -1,3 +1,4 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { showNotification } from "../component/notification"
 import { ClientInputEvent, ControllerButtons, ControllerCapabilities, ControllerType, ControlPacket, ControlPacket_Tags, KeyAction, KeyModifiers, MouseButton, MouseButtonAction, TouchEventType } from "../uniffi/moonlight_common_bindings"
 import { U16_MAX } from "./buffer"
@@ -114,6 +115,16 @@ export class StreamInput {
         this.registerBufferedControllers()
     }
 
+    onStreamStop() {
+        this.connected = false
+        this.raiseAllKeys()
+        this.controlStream = null
+        if (this.gamepadRumbleInterval != null) {
+            window.clearInterval(this.gamepadRumbleInterval)
+            this.gamepadRumbleInterval = null
+        }
+    }
+
     // -- Keyboard
     private pressedKeys: Set<number> = new Set()
 
@@ -131,12 +142,8 @@ export class StreamInput {
             return
         }
 
-        console.debug("PASTE", data)
-
         const text = data.getData("text/plain")
         if (text) {
-            console.debug("PASTE TEXT", text)
-
             // Before sending text raise all keys
             this.raiseAllKeys()
 
@@ -166,14 +173,6 @@ export class StreamInput {
 
         const modifiers = convertToModifiers(event)
 
-        if ("debug" in console) {
-            console.debug(
-                isDown ? "DOWN" : "UP",
-                event.code,
-                convertToKey(event),
-                convertToModifiers(event)
-            )
-        }
         this.sendKey(isDown, key, modifiers)
     }
 
@@ -909,7 +908,7 @@ export class StreamInput {
     // Wait for stream to connect and then send controllers
     private bufferedControllers: Array<number> = []
     private registerBufferedControllers() {
-        const gamepads = navigator.getGamepads()
+        const gamepads = navigator.getGamepads?.() ?? []
 
         for (const index of this.bufferedControllers.splice(0)) {
             const gamepad = gamepads[index]
@@ -1004,7 +1003,7 @@ export class StreamInput {
         this.sendControllerAdd(this.gamepads.length - 1, SUPPORTED_BUTTONS, capabilities)
 
         if (gamepad.mapping != "standard") {
-            showNotification(`Unable to read values of gamepad with mapping ${gamepad.mapping}`, "warn")
+            showNotification("A kontroller gombkiosztása nem támogatott.", "warn")
         }
     }
     onGamepadDisconnect(event: GamepadEvent) {
@@ -1034,7 +1033,7 @@ export class StreamInput {
             if (oldGamepadState == null) {
                 return
             }
-            const gamepad = navigator.getGamepads()[oldGamepadState.gamepadIndex]
+            const gamepad = navigator.getGamepads?.()?.[oldGamepadState.gamepadIndex]
             if (!gamepad) {
                 continue
             }
@@ -1105,7 +1104,7 @@ export class StreamInput {
             }
 
             const rumble = this.gamepadRumbleCurrent[gamepadIndex]
-            const gamepad = navigator.getGamepads()[gamepadIndex]
+            const gamepad = navigator.getGamepads?.()?.[gamepadIndex]
             if (gamepad && rumble) {
                 this.refreshGamepadRumble(rumble, gamepad)
             }
@@ -1172,7 +1171,7 @@ export class StreamInput {
     // -- Controller Sending
     sendControllerAdd(id: number, supportedButtons: ControllerButtons, capabilities: ControllerCapabilities) {
         if (!this.controlStream) {
-            showNotification("Wait for the stream to start before adding a controller", "error")
+            showNotification("A kontroller csatlakoztatásával várd meg a játék indulását.", "error")
             return
         }
 

@@ -1,57 +1,59 @@
-import { Api, apiGetRole, getApi } from "./api"
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
+import { Api, apiAuthenticate, apiGetRole } from "./api"
 import { DetailedRole, StreamKeys } from "./api_bindings"
 import { Component } from "./component/index"
 import { SelectComponent } from "./component/input"
 import { FormModal } from "./component/modal/form"
-import { getModalBackground, Modal, showMessage, showModal } from "./component/modal/index"
+import { getModalBackground, showMessage, showModal } from "./component/modal/index"
 import { showNotification } from "./component/notification"
-import { getLocalStreamSettings, Settings, TransportType } from "./component/settings_menu"
+import { globalDefaultSettings, Settings } from "./component/settings_menu"
 import { getSidebarRoot, setSidebar, setSidebarExtended, setSidebarStyle, Sidebar } from "./component/sidebar/index"
-import { adoptRoleDefaultLanguage, getCurrentLanguage, getTranslations, Language, normalizeLanguage } from "./i18n"
+import { getTranslations } from "./i18n"
 import { requestKeyboardLock } from "./iframe"
 import "./polyfill/index"
 import { KeyboardModeChangeEvent, likelyHasNativeOnScreenKeyboard, ScreenKeyboard, ScreenKeyboardListener, TextEvent } from "./keyboard"
 import { InfoEvent, Stream, StreamCapabilities } from "./stream/index"
 import { defaultStreamInputConfig, MouseMode, ScreenKeyboardSetVisibleEvent, StreamInputConfig } from "./stream/input"
 import { emptyKeyModifiers } from "./stream/keyboard"
-import { LogMessageType } from "./stream/log"
-import { streamStatsToText } from "./stream/stats"
+import type { Pipe } from "./stream/pipeline"
 import "./styles/index"
+import playerStyle from "./wavecom/player.css"
+import { createControls } from "./wavecom/controls"
 import { LogLevel, uniffiInitAsync, Logger as UniffiLogger, setLogger as uniffiSetLogger } from "./uniffi/entry"
 import { NativeScreenKeyboard } from "./keyboard/native_keyboard"
 import { SimulatedKeyboard } from "./keyboard/simulated_keyboard"
 import { buildUrl } from "./config_"
 
-let I = getTranslations(getCurrentLanguage())
+playerStyle.use()
+const I = getTranslations("hu")
+const controls = createControls(stopPropagationOn)
+
+function notifyExit() {
+    if (window.parent !== window) {
+        window.parent.postMessage({ type: "player_exit" }, location.origin)
+    }
+}
 
 async function startApp() {
-    const uniffiInit = uniffiInitAsync()
-
-    const api = await getApi()
-
+    // A kapu azonosítja a játékost. Nincs jelszókérés vagy helyi beállítás.
+    const api: Api = { host_url: buildUrl("/api"), user: null, role: null, bearer: null }
     const queryParams = new URLSearchParams(location.search)
-    let lang = parseLanguageFromQuery(queryParams)
+    const [, authenticated] = await Promise.all([uniffiInitAsync(), apiAuthenticate(api)])
+    if (!authenticated) throw new Error()
     const bootstrapRole = await apiGetRole(api, { id: null })
-    if (!lang) {
-        adoptRoleDefaultLanguage(bootstrapRole.role.default_settings)
-        lang = getCurrentLanguage()
-    }
-    I = getTranslations(lang)
 
     const rootElement = document.getElementById("root");
     if (rootElement == null) {
-        showNotification(I.stream.rootNotFound, "error")
-        return;
+        controls.ended(I.stream.rootNotFound)
+        return notifyExit()
     }
 
     // Get Host and App via Query
     const hostIdStr = queryParams.get("hostId")
     const appIdStr = queryParams.get("appId")
-    if (hostIdStr == null || appIdStr == null) {
-        await showMessage(I.stream.missingHostOrApp)
-
-        window.close()
-        return
+    if (!hostIdStr || !appIdStr || !/^\d+$/.test(hostIdStr) || !/^\d+$/.test(appIdStr)) {
+        controls.ended(I.stream.missingHostOrApp)
+        return notifyExit()
     }
     const hostId = Number.parseInt(hostIdStr)
     const appId = Number.parseInt(appIdStr)
@@ -67,34 +69,12 @@ async function startApp() {
         stopPropagationOn(modalBackground)
     }
 
-    // Wait for uniffi to finish it's initialization
-    await uniffiInit
-    // Set Uniffy Logger
-    class CustomUniffiLogger implements UniffiLogger {
-        log(level: LogLevel, message: string): void {
-            switch (level) {
-                case LogLevel.Trace:
-                    console.trace(message)
-                    break;
-                case LogLevel.Debug:
-                    console.debug(message)
-                    break;
-                case LogLevel.Warn:
-                    console.warn(message)
-                    break;
-                case LogLevel.Info:
-                    console.info(message)
-                    break;
-                case LogLevel.Error:
-                    console.error(message)
-                    break;
-            }
-        }
-    }
-    uniffiSetLogger(new CustomUniffiLogger(), LogLevel.Debug)
+    // A kötés nyers diagnosztikája kapcsolati adatot tartalmazhat.
+    const logger: UniffiLogger = { log() {} }
+    uniffiSetLogger(logger, LogLevel.Error)
 
     // Start and Mount App
-    const app = new ViewerApp(api, hostId, appId, bootstrapRole.role, parseSettingsFromQuery(queryParams))
+    const app = new ViewerApp(api, hostId, appId, bootstrapRole.role)
     app.mount(rootElement);
 
     (window as any)["app"] = app
@@ -109,52 +89,10 @@ window.requestAnimationFrame(() => {
     }
 })
 
-function parseSettingsFromQuery(queryParams: URLSearchParams): Partial<Settings> {
-    const settings: Partial<Settings> = {}
-
-    const bitrate = queryParams.get("bitrate")
-    if (bitrate) {
-        settings.bitrate = Number(bitrate)
-    }
-
-    const fps = queryParams.get("fps")
-    if (fps) {
-        settings.fps = Number(fps)
-    }
-
-    const hdr = queryParams.get("hdr")
-    if (hdr != null) {
-        settings.hdr = hdr === "true"
-    }
-
-    const videoSize = queryParams.get("videoSize")
-    if (videoSize) {
-        settings.videoSize = videoSize as Settings["videoSize"]
-    }
-
-    const width = queryParams.get("videoSizeCustom.width")
-    const height = queryParams.get("videoSizeCustom.height")
-    if (width && height) {
-        settings.videoSizeCustom = {
-            width: Number(width),
-            height: Number(height),
-        }
-    }
-
-    const dataTransport = queryParams.get("dataTransport")
-    if (dataTransport) {
-        settings.dataTransport = dataTransport as TransportType
-    }
-
-    return settings
-}
-
-function parseLanguageFromQuery(queryParams: URLSearchParams): Language | undefined {
-    const language = queryParams.get("language")
-    return language ? normalizeLanguage(language) : undefined
-}
-
-startApp()
+startApp().catch(() => {
+    controls.ended("Nem sikerült kapcsolódni. Indítsd újra a játékot az ügyfélkapuból.")
+    notifyExit()
+})
 
 class ViewerApp implements Component {
     private api: Api
@@ -163,39 +101,32 @@ class ViewerApp implements Component {
 
     private div = document.createElement("div")
 
-    private connectionInfoModal = new ConnectionInfoModal()
+    private ended = false
     private screenKeyboard: ScreenKeyboard
 
-    private statsDiv = document.createElement("div")
     private localTouchCursorDiv = document.createElement("div")
     private stream: Stream
 
     private inputConfig: StreamInputConfig = defaultStreamInputConfig()
     private previousMouseMode: MouseMode
 
-    private autoEnterFullscreenOnStart: boolean = false
-    private pendingAutoFullscreenPrompt: boolean = false
-    private fullscreenPromptShown: boolean = false
     private fullscreenOnNextInteractionArmed: boolean = false
     private pendingAutoFullscreenTouchGesture: boolean = false
     private pendingAutoFullscreenMouseGesture: boolean = false
-    private manualFullscreenExitRequested: boolean = false
 
     private toggleFullscreenWithKeybind: boolean = false
 
     private hasShownFullscreenEscapeWarning = false
 
-    constructor(api: Api, hostId: number, appId: number, bootstrapRole: DetailedRole, options?: Partial<Settings>) {
+    constructor(api: Api, hostId: number, appId: number, bootstrapRole: DetailedRole) {
         this.api = api
 
-        const defaultSettings = getLocalStreamSettings(bootstrapRole.default_settings)
-        const settings = {
-            ...defaultSettings,
-            ...options,
-            videoSizeCustom: {
-                ...defaultSettings.videoSizeCustom,
-                ...options?.videoSizeCustom,
-            },
+        const settings: Settings = {
+            ...globalDefaultSettings(),
+            language: "hu",
+            dataTransport: "webrtc",
+            microphone: false,
+            enterFullscreenOnStreamStart: true,
         }
         Object.assign(this.inputConfig, {
             mouseMode: settings.mouseMode,
@@ -209,25 +140,9 @@ class ViewerApp implements Component {
         this.sidebar = new ViewerSidebar(this)
         setSidebar(this.sidebar)
 
-        // Configure stats element
-        this.statsDiv.hidden = true
-        this.statsDiv.classList.add("video-stats")
         this.localTouchCursorDiv.hidden = true
         this.localTouchCursorDiv.classList.add("local-touch-cursor")
 
-        setInterval(() => {
-            // Update stats display every 100ms
-            const stats = this.getStream()?.getStats()
-            if (stats && stats.isEnabled()) {
-                this.statsDiv.hidden = false
-
-                const text = streamStatsToText(stats.getCurrentStats())
-                this.statsDiv.innerText = text
-            } else {
-                this.statsDiv.hidden = true
-            }
-        }, 100)
-        this.div.appendChild(this.statsDiv)
         this.div.appendChild(this.localTouchCursorDiv)
 
         // Configure Screen Keyboard
@@ -246,15 +161,11 @@ class ViewerApp implements Component {
         const browserWidth = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0)
         const browserHeight = Math.max(document.documentElement.clientHeight || 0, window.innerHeight || 0)
 
-        this.autoEnterFullscreenOnStart = settings.enterFullscreenOnStreamStart
+        this.fullscreenOnNextInteractionArmed = settings.enterFullscreenOnStreamStart
         this.toggleFullscreenWithKeybind = settings.toggleFullscreenWithKeybind
 
         this.stream = new Stream(this.api, hostId, appId, settings, [browserWidth, browserHeight], bootstrapRole.permissions)
         this.startStream(settings)
-
-        // Configure input
-        this.addListeners(document)
-        this.addListeners(document.getElementById("input") as HTMLDivElement)
 
         window.addEventListener("blur", () => {
             this.stream.getInput().raiseAllKeys()
@@ -277,7 +188,7 @@ class ViewerApp implements Component {
         window.addEventListener("gamepadconnected", this.onGamepadConnect.bind(this))
         window.addEventListener("gamepaddisconnected", this.onGamepadDisconnect.bind(this))
         // Connect all gamepads
-        for (const gamepad of navigator.getGamepads()) {
+        for (const gamepad of navigator.getGamepads?.() ?? []) {
             if (gamepad != null) {
                 this.onGamepadAdd(gamepad)
             }
@@ -300,7 +211,7 @@ class ViewerApp implements Component {
         element.addEventListener("touchmove", this.onTouchMove.bind(this), { passive: false })
     }
 
-    private async startStream(settings: Settings) {
+    private startStream(settings: Settings) {
         setSidebarStyle({
             edge: settings.sidebarEdge,
         })
@@ -312,11 +223,6 @@ class ViewerApp implements Component {
         // Add app info listener
         this.stream.addInfoListener(this.onInfo.bind(this))
 
-        // Create connection info modal
-        const connectionInfoListener = this.connectionInfoModal.onInfo.bind(this.connectionInfoModal)
-        this.stream.addInfoListener(connectionInfoListener)
-        showModal(this.connectionInfoModal)
-
         // Start animation frame loop
         this.onTouchUpdate()
         this.onGamepadUpdate()
@@ -324,35 +230,61 @@ class ViewerApp implements Component {
         this.stream.getInput().addScreenKeyboardVisibleEvent(this.onScreenKeyboardSetVisible.bind(this))
 
         this.stream.mount(this.div)
+    }
 
-        if (this.autoEnterFullscreenOnStart) {
-            this.pendingAutoFullscreenPrompt = true
+    private onInfo(event: InfoEvent) {
+        if (this.ended) return
+        const data = event.detail
+
+        if (data.type === "connectionComplete") {
+            this.sidebar.onCapabilitiesChange(data.capabilities)
+            this.addListeners(document)
+            this.addListeners(document.getElementById("input") as HTMLDivElement)
+            this.stream.getStats().setEnabled(true)
+            let context: AudioContext | undefined
+            for (let pipe: Pipe | null = this.stream.getAudioPlayer(); pipe; pipe = pipe.getBase()) {
+                if ("getAudioContext" in pipe && typeof pipe.getAudioContext === "function") {
+                    context = pipe.getAudioContext()
+                    break
+                }
+            }
+            controls.connected({
+                focusGame: () => this.focusInput(),
+                releaseKeys: () => {
+                    this.stream.getInput().raiseAllKeys()
+                    if (this.screenKeyboard.isVisible()) this.screenKeyboard.setVisible(false)
+                },
+                enableAudio: () => this.stream.getAudioPlayer()?.onUserInteraction(),
+                toggleFullscreen: () => {
+                    this.fullscreenOnNextInteractionArmed = false
+                    if (this.isFullscreen()) void this.exitFullscreen()
+                    else void this.requestFullscreen()
+                },
+                exit: () => this.exit(),
+            }, context)
+            if (!navigator.getGamepads) {
+                showNotification("A böngésződ nem támogatja a kontrollert.", "warn")
+            }
+        } else if (data.type === "streamEnded") {
+            void this.exit(data.graceful ? undefined : I.stream.serverMessage(""))
+        } else if (data.type === "addDebugLine" &&
+            (data.additional?.type === "fatal" || data.additional?.type === "fatalDescription")) {
+            void this.exit(I.stream.serverMessage(""))
         }
     }
 
-    private async onInfo(event: InfoEvent) {
-        const data = event.detail
-
-        if (data.type == "app") {
-            const appName = data.appName
-
-            document.title = `Stream: ${appName}`
-        } else if (data.type == "connectionComplete") {
-            this.sidebar.onCapabilitiesChange(data.capabilities)
-
-            this.armFullscreenOnNextInteraction()
-        } else if (data.type == "streamEnded") {
-            if (data.graceful) {
-                await showMessage(data.message ?? "The stream was gracefully closed!")
-
-                exitStreamPage()
-            } else {
-                // This dispatches a log line as fatal
-                const event: InfoEvent = new CustomEvent("stream-info", {
-                    detail: { type: "addDebugLine", line: data.message ?? "The stream closed with an ungracefully!", additional: { type: "fatal" } }
-                })
-                this.connectionInfoModal.onInfo(event)
-            }
+    async exit(message = "A lejátszás véget ért. Bezárhatod az ablakot.") {
+        if (this.ended) return
+        this.ended = true
+        this.fullscreenOnNextInteractionArmed = false
+        controls.ended(message)
+        if (this.isFullscreen()) void this.exitFullscreen()
+        try {
+            await this.stream.stop()
+        } catch {
+            controls.ended("A bontás nem sikerült. Zárd be a lejátszó ablakát.")
+        } finally {
+            notifyExit()
         }
     }
 
@@ -364,10 +296,10 @@ class ViewerApp implements Component {
     }
 
     onUserInteraction() {
+        if (this.ended) return
         this.focusInput()
 
         this.stream.getVideoRenderer()?.onUserInteraction()
-        this.stream.getAudioPlayer()?.onUserInteraction()
 
         const micListener = this.stream.getMicrophoneListener()
         if (micListener && "onUserInteraction" in micListener && typeof micListener.onUserInteraction == "function") {
@@ -376,22 +308,13 @@ class ViewerApp implements Component {
     }
 
     // -- Auto Fullscreen
-    private armFullscreenOnNextInteraction() {
-        if (this.autoEnterFullscreenOnStart) {
-            this.fullscreenOnNextInteractionArmed = true
-        }
-    }
     private consumeAutoFullscreenInteraction(): boolean {
         if (!this.fullscreenOnNextInteractionArmed || this.isFullscreen()) {
             return false
         }
 
         this.fullscreenOnNextInteractionArmed = false
-        void this.requestFullscreen().then(() => {
-            if (!this.isFullscreen()) {
-                this.armFullscreenOnNextInteraction()
-            }
-        })
+        void this.requestFullscreen()
         return true
     }
     private beginAutoFullscreenTouchGesture(): boolean {
@@ -412,7 +335,6 @@ class ViewerApp implements Component {
     }
 
     private onScreenKeyboardSetVisible(event: ScreenKeyboardSetVisibleEvent) {
-        console.info(event.detail)
         const screenKeyboard = this.screenKeyboard
 
         const newShown = event.detail.visible
@@ -432,9 +354,9 @@ class ViewerApp implements Component {
 
     // Keyboard
     onKeyDown(event: KeyboardEvent) {
+        if (this.ended) return
         this.onUserInteraction()
 
-        console.debug(event)
         if (event.shiftKey && event.ctrlKey && event.code == "KeyV") {
             // We are likely pasting -> don't send keys
         } else if (event.code == "F11") {
@@ -449,6 +371,7 @@ class ViewerApp implements Component {
 
     private isTogglingFullscreenWithKeybind: "waitForCtrl" | "makingFullscreen" | "none" = "none"
     onKeyUp(event: KeyboardEvent) {
+        if (this.ended) return
         this.onUserInteraction()
 
         event.preventDefault()
@@ -486,6 +409,7 @@ class ViewerApp implements Component {
     // Mouse
     onMouseButtonDown(event: MouseEvent) {
         if (this.consumeAutoFullscreenInteraction()) {
+            this.onUserInteraction()
             this.pendingAutoFullscreenMouseGesture = true
             event.preventDefault()
             event.stopPropagation()
@@ -555,6 +479,7 @@ class ViewerApp implements Component {
     }
     onTouchEnd(event: TouchEvent) {
         if (this.consumeAutoFullscreenTouchGesture()) {
+            this.onUserInteraction()
             event.preventDefault()
             event.stopPropagation()
             return
@@ -585,6 +510,7 @@ class ViewerApp implements Component {
         event.stopPropagation()
     }
     onTouchUpdate() {
+        if (this.ended) return
         window.requestAnimationFrame(this.onTouchUpdate.bind(this))
 
         this.stream.getInput().onTouchUpdate(this.getStreamRect())
@@ -615,93 +541,46 @@ class ViewerApp implements Component {
         this.stream.getInput().onGamepadDisconnect(event)
     }
     onGamepadUpdate() {
+        if (this.ended) return
         window.requestAnimationFrame(this.onGamepadUpdate.bind(this))
 
         this.stream.getInput().onGamepadUpdate()
     }
 
     // Fullscreen
-    async requestFullscreen(showEscapeWarning: boolean = true) {
-        const body = document.body
-        if (body) {
-            if (!("requestFullscreen" in body && typeof body.requestFullscreen == "function")) {
-                await showMessage(I.stream.fullscreenUnsupported)
-
-                return
-            }
-
-            this.focusInput()
-
-            if (!this.isFullscreen()) {
-                try {
-                    await body.requestFullscreen({
-                        navigationUI: "hide"
-                    })
-                } catch (e) {
-                    console.warn("failed to request fullscreen", e)
-                }
-            }
-
-            try {
-                await requestKeyboardLock();
-                if (showEscapeWarning && !this.hasShownFullscreenEscapeWarning) {
-                    showNotification(I.stream.fullscreenEscapeHint, "info")
-                    this.hasShownFullscreenEscapeWarning = true
-                }
-            } catch (e) {
-                console.warn("Keyboard lock failed, skipping notification.", e);
-            }
-
-            if (this.getStream()?.getInput().getConfig().mouseMode == "relative") {
-                await this.requestPointerLock()
-            }
-
-            try {
-                if (screen && "orientation" in screen) {
-                    const orientation = screen.orientation
-
-                    if ("lock" in orientation && typeof orientation.lock == "function") {
-                        await orientation.lock("landscape")
-                    }
-                }
-            } catch (e) {
-                console.warn("failed to set orientation to landscape", e)
-            }
-        } else {
-            console.warn("root element not found")
+    async requestFullscreen() {
+        this.fullscreenOnNextInteractionArmed = false
+        if (this.isFullscreen()) return
+        try {
+            await document.body.requestFullscreen({ navigationUI: "hide" })
+        } catch {
+            showNotification(I.stream.fullscreenUnsupported, "warn")
         }
     }
     async exitFullscreen() {
-        if ("keyboard" in navigator && navigator.keyboard && "unlock" in navigator.keyboard) {
-            await navigator.keyboard.unlock()
-        }
-
-        if ("exitFullscreen" in document && typeof document.exitFullscreen == "function") {
+        try {
             await document.exitFullscreen()
+        } catch {
+            showNotification("A teljes képernyő bezárásához használd az Esc billentyűt.", "warn")
         }
     }
     isFullscreen(): boolean {
-        return "fullscreenElement" in document && !!document.fullscreenElement
+        return !!document.fullscreenElement
     }
-    private async onFullscreenChange() {
+    private onFullscreenChange() {
+        this.fullscreenOnNextInteractionArmed = false
         if (this.isFullscreen()) {
-            this.fullscreenOnNextInteractionArmed = false
-            this.pendingAutoFullscreenTouchGesture = false
-            this.pendingAutoFullscreenMouseGesture = false
-            this.manualFullscreenExitRequested = false
-        } else {
-            const manualExit = this.manualFullscreenExitRequested
-            this.manualFullscreenExitRequested = false
-
-            if (this.autoEnterFullscreenOnStart && !manualExit) {
-                this.armFullscreenOnNextInteraction()
+            if (!this.hasShownFullscreenEscapeWarning) {
+                showNotification(I.stream.fullscreenEscapeHint, "info")
+                this.hasShownFullscreenEscapeWarning = true
+            }
+            void requestKeyboardLock().catch(() => {})
+            const orientation = screen.orientation
+            if (orientation && "lock" in orientation && typeof orientation.lock === "function") {
+                void orientation.lock("landscape").catch(() => {})
             }
         }
-
         this.checkFullyImmersed()
-    }
-    markManualFullscreenExitRequested() {
-        this.manualFullscreenExitRequested = true
     }
 
     // Pointer Lock
@@ -902,115 +781,6 @@ class ViewerApp implements Component {
     }
 }
 
-class ConnectionInfoModal implements Modal<void> {
-
-    private eventTarget = new EventTarget()
-
-    private root = document.createElement("div")
-
-    private textTy: LogMessageType | null = null
-    private text = document.createElement("p")
-
-    private options = document.createElement("div")
-    private debugDetailButton = document.createElement("button")
-    private closeButton = document.createElement("button")
-
-    private debugDetail = "" // We store this seperate because line breaks don't work when the element is not mounted on the dom
-    private debugDetailDisplay = document.createElement("div")
-
-    constructor() {
-        this.root.classList.add("modal-video-connect")
-
-        this.text.innerText = I.stream.connecting
-        this.root.appendChild(this.text)
-
-        this.root.appendChild(this.options)
-        this.options.classList.add("modal-video-connect-options")
-
-        this.debugDetailButton.innerText = I.stream.showLogs
-        this.debugDetailButton.addEventListener("click", this.onDebugDetailClick.bind(this))
-        this.options.appendChild(this.debugDetailButton)
-
-        this.closeButton.innerText = I.stream.close
-        this.closeButton.addEventListener("click", this.onClose.bind(this))
-        this.options.appendChild(this.closeButton)
-
-        this.debugDetailDisplay.classList.add("textlike")
-        this.debugDetailDisplay.classList.add("modal-video-connect-debug")
-    }
-
-    private onDebugDetailClick() {
-        let debugDetailCurrentlyShown = this.root.contains(this.debugDetailDisplay)
-
-        if (debugDetailCurrentlyShown) {
-            this.debugDetailButton.innerText = I.stream.showLogs
-            this.root.removeChild(this.debugDetailDisplay)
-        } else {
-            this.debugDetailButton.innerText = I.stream.hideLogs
-            this.root.appendChild(this.debugDetailDisplay)
-            this.debugDetailDisplay.innerText = this.debugDetail
-        }
-    }
-
-    private debugLog(line: string) {
-        this.debugDetail += `${line}\n`
-        this.debugDetailDisplay.innerText = this.debugDetail
-        console.info(`[Stream]: ${line}`)
-    }
-
-    onInfo(event: InfoEvent) {
-        const data = event.detail
-
-        if (data.type == "connectionComplete") {
-            const text = I.stream.connectionComplete
-            this.text.innerText = text
-            this.debugLog(text)
-
-            showModal(null)
-        } else if (data.type == "addDebugLine") {
-            const message = data.line.trim()
-            if (message) {
-                this.debugLog(message)
-
-                if (!this.textTy) {
-                    this.text.innerText = message
-                    this.textTy = data.additional?.type ?? null
-                } else if (data.additional?.type == "fatalDescription" || data.additional?.type == "ifErrorDescription") {
-                    if (this.text.innerText) {
-                        this.text.innerText += "\n" + message
-                    } else {
-                        this.text.innerText = message
-                    }
-                    this.textTy = data.additional.type
-                }
-            }
-
-            if (data.additional?.type == "fatal" || data.additional?.type == "fatalDescription") {
-                showModal(this)
-            } else if (data.additional?.type == "informError") {
-                showNotification(data.line)
-            }
-        }
-    }
-
-    onClose() {
-        showModal(null)
-    }
-
-    onFinish(abort: AbortSignal): Promise<void> {
-        return new Promise((resolve, reject) => {
-            this.eventTarget.addEventListener("ml-connected", () => resolve(), { once: true, signal: abort })
-        })
-    }
-
-    mount(parent: HTMLElement): void {
-        parent.appendChild(this.root)
-    }
-    unmount(parent: HTMLElement): void {
-        parent.removeChild(this.root)
-    }
-}
-
 class ViewerSidebar implements Component, Sidebar, ScreenKeyboardListener {
     private app: ViewerApp
 
@@ -1073,7 +843,6 @@ class ViewerSidebar implements Component, Sidebar, ScreenKeyboardListener {
         this.fullscreenButton.innerText = I.stream.fullscreen
         this.fullscreenButton.addEventListener("click", async () => {
             if (this.app.isFullscreen()) {
-                this.app.markManualFullscreenExitRequested()
                 await this.app.exitFullscreen()
             } else {
                 await this.app.requestFullscreen()
@@ -1093,17 +862,7 @@ class ViewerSidebar implements Component, Sidebar, ScreenKeyboardListener {
 
         // Close stream
         this.exitStreamButton.innerText = I.stream.exit
-        this.exitStreamButton.addEventListener("click", async () => {
-            const stream = this.app.getStream()
-            if (stream) {
-                const success = await stream.stop()
-                if (!success) {
-                    console.debug("Failed to close stream correctly")
-                }
-            }
-
-            exitStreamPage()
-        })
+        this.exitStreamButton.addEventListener("click", () => this.app.exit())
         this.buttonDiv.appendChild(this.exitStreamButton)
 
         // Select Mouse Mode
@@ -1194,7 +953,7 @@ class SendKeycodeModal extends FormModal<number> {
 
             const PREFIX = "VK_"
 
-            let name: string = keyName
+            let name = String(keyName)
             if (name.startsWith(PREFIX)) {
                 name = name.slice(PREFIX.length)
             }
@@ -1227,22 +986,6 @@ class SendKeycodeModal extends FormModal<number> {
         }
 
         return parseInt(keyString)
-    }
-}
-
-function exitStreamPage() {
-    if (window.matchMedia('(display-mode: standalone)').matches && history.length > 1) {
-        history.back()
-    } else {
-        window.close()
-
-        // Browsers may refuse to close a tab opened directly by the user.
-        // In that case, return to the app list instead of leaving a dead viewer.
-        window.setTimeout(() => {
-            if (!window.closed) {
-                window.location.replace(buildUrl("/"))
-            }
-        }, 0)
     }
 }
 

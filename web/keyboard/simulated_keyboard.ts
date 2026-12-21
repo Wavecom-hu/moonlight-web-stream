@@ -1,3 +1,4 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { ScreenKeyboard, ScreenKeyboardListener, KeyboardModeChangeEvent } from "./index";
 
 export class SimulatedKeyboard implements ScreenKeyboard {
@@ -188,7 +189,7 @@ const KEY_CODES: Key[][] = [
         { code: "F12", displayName: "F12", width: 1, type: "action" },
         { code: "PrintScreen", displayName: "PRTSC", width: 1, type: "action" },
         { code: "ScrollLock", displayName: "SCRLK", width: 1, type: "action" },
-        { code: "Pause", displayName: "PAUSE", width: 1, type: "action" },
+        { code: "Pause", displayName: "Szünet", width: 1, type: "action" },
     ],
     [
         // Number row (US QWERTY)
@@ -258,12 +259,12 @@ const KEY_CODES: Key[][] = [
     ],
     [
         // Navigation keys
-        { code: "Insert", displayName: "INS", width: 1, type: "action" },
-        { code: "Home", displayName: "HOME", width: 1, type: "action" },
-        { code: "PageUp", displayName: "PGUP", width: 1, type: "action" },
-        { code: "Delete", displayName: "DEL", width: 1, type: "action" },
-        { code: "End", displayName: "END", width: 1, type: "action" },
-        { code: "PageDown", displayName: "PGDN", width: 1, type: "action" },
+        { code: "Insert", displayName: "Beszúrás", width: 1, type: "action" },
+        { code: "Home", displayName: "Eleje", width: 1, type: "action" },
+        { code: "PageUp", displayName: "Lap fel", width: 1, type: "action" },
+        { code: "Delete", displayName: "Törlés", width: 1, type: "action" },
+        { code: "End", displayName: "Vége", width: 1, type: "action" },
+        { code: "PageDown", displayName: "Lap le", width: 1, type: "action" },
         { code: "ArrowUp", displayName: "↑", width: 1, type: "action" },
         { code: "ArrowLeft", displayName: "←", width: 1, type: "action" },
         { code: "ArrowDown", displayName: "↓", width: 1, type: "action" },
@@ -274,11 +275,11 @@ const KEY_CODES: Key[][] = [
         { code: "ControlLeft", displayName: "CTRL", width: 1.5, type: "toggle" },
         { code: "MetaLeft", displayName: "WIN", width: 1, type: "toggle" },
         { code: "AltLeft", displayName: "ALT", width: 1, type: "toggle" },
-        { code: "Space", displayName: "SPACE", width: 6, type: "action" },
+        { code: "Space", displayName: "Szóköz", width: 6, type: "action" },
         { code: "AltRight", displayName: "ALT", width: 1, type: "toggle" },
         { code: "MetaRight", displayName: "WIN", width: 1, type: "toggle" },
-        { code: "ContextMenu", displayName: "MENU", width: 1, type: "action" },
+        { code: "ContextMenu", displayName: "Menü", width: 1, type: "action" },
         { code: "ControlRight", displayName: "CTRL", width: 1.5, type: "toggle" },
-        { code: null, displayName: "CLOSE", width: 2, type: "close" },
+        { code: null, displayName: "Bezárás", width: 2, type: "close" },
     ],
 ];

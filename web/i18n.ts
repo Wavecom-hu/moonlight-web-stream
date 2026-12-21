@@ -1,11 +1,13 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { en, type Translations } from "./locales/en"
+import { hu } from "./locales/hu"
 import { zhCN } from "./locales/zh-CN"
 import { ptBR } from "./locales/pt-BR"
 import { frFr } from "./locales/fr-FR"
 import { koKR } from "./locales/ko-KR"
 import { jaJP } from "./locales/ja-JP"
 
-export type Language = "en" | "zh-CN" | "pt-BR" | "fr-FR" | "ko-KR" | "ja-JP"
+export type Language = "hu" | "en" | "zh-CN" | "pt-BR" | "fr-FR" | "ko-KR" | "ja-JP"
 
 // Translations is defined in locales/en.ts (the canonical locale).
 // Adding a new locale requires: (1) create web/locales/<code>.ts implementing
@@ -13,6 +15,7 @@ export type Language = "en" | "zh-CN" | "pt-BR" | "fr-FR" | "ko-KR" | "ja-JP"
 export type { Translations }
 
 const locales: Record<Language, Translations> = {
+    "hu": hu,
     "en": en,
     "zh-CN": zhCN,
     "pt-BR": ptBR,
@@ -26,6 +29,9 @@ export function getTranslations(language: Language): Translations {
 }
 
 export function normalizeLanguage(language: unknown): Language {
+    if (language === "hu" || language === "hu-HU" || language === "hu_HU") {
+        return "hu"
+    }
     if (language === "zh" || language === "zh-CN" || language === "zh_CN") {
         return "zh-CN"
     }
@@ -51,6 +57,7 @@ function getStoredSettings(): Record<string, unknown> | null {
 }
 
 export function getCurrentLanguage(): Language {
+    if (document.documentElement.classList.contains("stream")) return "hu"
     return normalizeLanguage(getStoredSettings()?.language)
 }
 
@@ -81,6 +88,7 @@ export function adoptRoleDefaultLanguage(roleDefaultSettings: { language?: unkno
 
 export function getLanguageOptions(): Array<{ value: Language, name: string }> {
     return [
+        { value: "hu", name: "Magyar" },
         { value: "en", name: "English" },
         { value: "zh-CN", name: "中文" },
         { value: "pt-BR", name: "Português (Brasil)" },

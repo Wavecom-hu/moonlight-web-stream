@@ -1,3 +1,4 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { Logger } from "../log"
 import { Pipe } from "../pipeline/index"
 import { addPipePassthrough } from "../pipeline/pipes"
@@ -30,8 +31,8 @@ export abstract class AudioContextBasePipe implements NodeAudioPlayer {
                 latencyHint: "interactive",
                 sampleRate: setup.sampleRate
             })
-        } catch (e: any) {
-            this.logger?.debug(`Failed to setup audio node with latency hint "interactive". Trying to setup without latency hint. ${"toString" in e && typeof e.toString == "function" ? e.toString() : e}`)
+        } catch {
+            this.logger?.debug("Failed to setup audio node with interactive latency hint")
         }
 
         if (!this.audioContext) {
@@ -49,6 +50,9 @@ export abstract class AudioContextBasePipe implements NodeAudioPlayer {
     }
 
     onUserInteraction(): void {
+        if (this.audioContext && this.audioContext.state !== "running" && this.audioContext.state !== "closed") {
+            void this.audioContext.resume().catch(() => {})
+        }
         if (this.base && "onUserInteraction" in this.base && typeof this.base.onUserInteraction == "function") {
             return this.base.onUserInteraction(...arguments)
         }

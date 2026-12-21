@@ -1,3 +1,4 @@
+// Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { Api, fetchApi, WebRTCAnswer } from "../../api"
 import { StreamKeys } from "../../api_bindings"
 import { ActiveGamepads, ClientInputEvent, ClientInputEvent_Tags, ControlPacket, ControlPacketConfig, controlPacketDeserialize, controlPacketSerialize, KeyAction, keyStatesCanStore, keyStatesEmpty, keyStatesSetPressed, MouseButton, MouseButtonAction, PacketDirection, VideoFormats, WebRtcSessionAnswer, webrtcSessionAnswerParse, WebRtcSessionOffer, webrtcSessionOfferApply } from "../../uniffi/moonlight_common_bindings"
@@ -35,8 +36,6 @@ export class WebRTCTransport implements Transport {
         // Create peer
         this.peer = new RTCPeerConnection(configuration)
         this.controlStream = new WebRtcControlStream(this.peer)
-
-        this.logger?.debug(`Using ice servers ${JSON.stringify(configuration.iceServers?.flatMap(server => server.urls))}`)
 
         // Set Event Listeners
         this.peer.addEventListener("connectionstatechange", this.onStateChange.bind(this))
@@ -79,30 +78,14 @@ export class WebRTCTransport implements Transport {
         }
         const sdp = webrtcSessionOfferApply(offer.sdp ?? "", this.sdpOfferOptions)
 
-        this.logger?.debug(`successfully generated webrtc sdp with options ${JSON.stringify(this.sdpOfferOptions)}`)
-        console.debug("Client Sdp", sdp)
-
-        this.logger?.debug(`starting ice candidate sender`)
         this.sendIceCandidates()
 
         return sdp
     }
     async setAnswer(response: WebRTCAnswer): Promise<void> {
-        console.debug("server sdp", JSON.stringify(response))
-
-        this.logger?.debug(`received whep response with location "${response.location}"`)
-        // Print ice candidates
-        for (const line of response.answerSdp.split("\r\n")) {
-            if (line.startsWith("a=candidate")) {
-                this.logger?.debug(`received remote ice candidate ${line.substring(2)}`)
-            }
-        }
-
         this.location = response.location
 
         this.sdpAnswer = webrtcSessionAnswerParse(response.answerSdp)
-        this.logger?.debug(`Server responded with extensions ${JSON.stringify(this.sdpAnswer)}`)
-
         await this.peer.setRemoteDescription({
             type: "answer",
             sdp: response.answerSdp,
@@ -159,7 +142,7 @@ export class WebRTCTransport implements Transport {
                 if (this.onconnect) {
                     this.onconnect(connectData)
                 }
-            })
+            }).catch(() => this.onclose?.("failed"))
         } else if (this.peer.connectionState == "failed" || this.peer.connectionState == "closed") {
             const shutdown = this.wasConnected ? "failed" : "failednoconnect"
 
@@ -174,8 +157,6 @@ export class WebRTCTransport implements Transport {
     private pendingIceCandidates: Array<string> = []
     private onIceCandidate(event: RTCPeerConnectionIceEvent) {
         if (!event.candidate) {
-            // Ice Gathering finished
-            this.logger?.debug("ice gathering finished")
             return
         }
 
@@ -188,14 +169,6 @@ export class WebRTCTransport implements Transport {
     private boundSendIceCandidates = this.sendIceCandidates.bind(this)
     private async sendIceCandidates() {
         this.iceCandidateSendTimer = null
-        if (this.iceCandidateSendTimer != null) {
-            globalObject().clearTimeout(this.iceCandidateSendTimer)
-        }
-
-        for (const candidate of this.pendingIceCandidates) {
-            this.logger?.debug(`sending ice candidate: ${candidate}`)
-        }
-
         if (this.location && this.pendingIceCandidates.length > 0) {
             const trickleIceSdpFrag = this.pendingIceCandidates.map(x => `a=${x}`).join("\r\n")
 
@@ -203,12 +176,12 @@ export class WebRTCTransport implements Transport {
                 noUrlModify: true,
                 trickleIceSdpFrag,
                 response: "ignore",
-            })
+            }).catch(() => this.onclose?.(this.wasConnected ? "failed" : "failednoconnect"))
 
             this.pendingIceCandidates = []
         }
 
-        if (this.peer.iceGatheringState != "complete") {
+        if (this.peer.connectionState !== "closed" && this.peer.iceGatheringState != "complete") {
             this.iceCandidateSendTimer = globalObject().setTimeout(this.boundSendIceCandidates, 2000)
         }
     }
@@ -216,8 +189,6 @@ export class WebRTCTransport implements Transport {
     // -- Control Stream / Media
     private onDataChannel(event: RTCDataChannelEvent) {
         const channel = event.channel
-
-        this.logger?.debug(`received data channel with label: ${channel.label}`)
 
         if (channel.label == "moonlight.control") {
             const config = generateControlPacketConfig()
@@ -232,8 +203,6 @@ export class WebRTCTransport implements Transport {
             event.receiver.playoutDelayHint = 0
         }
         const track = event.track
-
-        this.logger?.debug(`received track with label: ${track.label}, kind: ${track.kind}`)
 
         if (track.kind == "video") {
             track.contentHint = "motion"
@@ -318,6 +287,7 @@ export class WebRTCTransport implements Transport {
 
     async close(): Promise<void> {
         // Close the peer
+        this.controlStream.stop()
         this.peer.close()
 
         // Delete the ice candidate send loop
@@ -332,8 +302,8 @@ export class WebRTCTransport implements Transport {
                     noUrlModify: true,
                     response: "ignore",
                 })
-            } catch (e) {
-                console.debug("failed to DELETE webrtc session", e)
+            } catch {
+                // A lejátszó sikertelen bontáskor is jelzi a kilépést a szülőnek.
             }
         }
     }
@@ -361,18 +331,21 @@ export class WebRTCTransport implements Transport {
         }
     }
 
-    private lastTotalDecodeTime = 0
-    private lastFramesDecoded = 0
+    private previousVideo?: { id: string, frames: number, time: number, decodeTime?: number }
     async getStats(): Promise<Record<string, StatValue>> {
         const out: Record<string, StatValue> = {}
 
-        // Control Stream
-        // TODO
-
         const stats = await this.peer.getStats()
+        const last = this.previousVideo
+        this.previousVideo = undefined
 
         for (const [_key, value] of stats) {
-            console.debug(value)
+            if (value.type === "transport" && value.selectedCandidatePairId) {
+                const pair = stats.get(value.selectedCandidatePairId)
+                if (pair?.type === "candidate-pair" && Number.isFinite(pair.currentRoundTripTime)) {
+                    out.roundTripTimeMs = pair.currentRoundTripTime * 1000
+                }
+            }
 
             // Video Stream
             if ("type" in value && "kind" in value
@@ -393,20 +366,22 @@ export class WebRTCTransport implements Transport {
 
                 out.fecPacketsReceived = value?.fecPacketsReceived
 
-                if ("totalDecodeTime" in value && "framesDecoded" in value) {
-                    out.decodeTimePerFrameMs = (value.totalDecodeTime - this.lastTotalDecodeTime) / (value.framesDecoded - this.lastFramesDecoded) * 1000.0
-
-                    this.lastFramesDecoded = value.framesDecoded
-                    this.lastTotalDecodeTime = value.totalDecodeTime
+                const { id, framesDecoded: frames, timestamp: time, totalDecodeTime: decodeTime } = value
+                if (Number.isFinite(frames) && Number.isFinite(time)) {
+                    if (last && last.id === id && time > last.time && frames >= last.frames) {
+                        const delta = frames - last.frames
+                        out.currentFps = delta * 1000 / (time - last.time)
+                        if (delta > 0 && last.decodeTime != null && Number.isFinite(decodeTime) && decodeTime >= last.decodeTime) {
+                            out.decodeTimePerFrameMs = (decodeTime - last.decodeTime) * 1000 / delta
+                        }
+                    }
+                    this.previousVideo = { id, frames, time, decodeTime }
                 }
-
-                out.currentFps = value?.framesPerSecond
             }
             if ("type" in value && "mimeType" in value && typeof value.mimeType == "string"
                 && value.type == "codec" && value.mimeType.startsWith("video/")
             ) {
                 out.codec = value.mimeType.substring(6)
-                out.codecSdpFmtpLine = value?.sdpFmtpLine
             }
 
             // Audio Stream
@@ -653,8 +628,6 @@ class WebRtcControlStream implements IControlStream {
                         buttonFlags2: (controllerBitflags >> 16) & 0xFFFF,
                         tailB: MC_TAIL_B,
                     }))
-                } else {
-                    console.debug("cannot send state for controller that wasn't added")
                 }
                 break
             case ClientInputEvent_Tags.ControllerDisconnect:
@@ -735,9 +708,14 @@ class WebRtcControlStream implements IControlStream {
         }
     }
 
+    private stopped = false
+    stop() {
+        this.stopped = true
+    }
+
     private boundSendBatchedInputs = this.sendBatchedInputs.bind(this)
     private sendBatchedInputs() {
-        if (this.channel?.readyState == "closed") {
+        if (this.stopped || this.channel?.readyState == "closed") {
             return
         }
         globalObject().requestAnimationFrame(this.boundSendBatchedInputs)
