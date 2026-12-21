@@ -180,6 +180,7 @@ class ViewerApp implements Component {
         // When the page gets destroyed
         window.addEventListener("beforeunload", async () => {
             // Stop the current stream
+            controls.stopTime()
             await this.stream.stop()
         })
 

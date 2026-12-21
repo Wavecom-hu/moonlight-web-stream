@@ -186,6 +186,7 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
                 reveal()
             }
         },
+        stopTime: () => stopTime?.(),
         ended(message: string) {
             stopTime?.()
             player = undefined

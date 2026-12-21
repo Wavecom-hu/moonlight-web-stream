@@ -129,6 +129,15 @@ test("Későn érkező korábbi küszöb sem rövidíti meg az utolsó jelzést"
     assert.equal(playbackView(late, 530_000).saving, true)
 })
 
+test("Új jelzés után a még látható korábbi küszöb ütemezésváltáskor is megmarad", () => {
+    const both = receivePlayback(warning, { ...notice, thresholds: [2] }, 2000)
+    assert.deepEqual(both.notice.thresholds, [10, 2])
+    const onlyTen = receivePlayback(both, { ...schedule, thresholds: [10] }, 3000)
+    assert.equal(playbackView(onlyTen, 60_000).saving, true)
+    const later = receivePlayback(warning, { ...notice, thresholds: [2] }, 20_000)
+    assert.deepEqual(later.notice.thresholds, [2])
+})
+
 test("Hosszabbítás és visszavonás után is új ütemezés kell, ugyanaz a küszöb újra jelezhet", () => {
     const longer = receivePlayback(warning, { ...time, seq: 2, until: time.until + 100, remainingMs: 700_000 }, 100)
     assert.deepEqual(playbackView(longer, 100), { remainingMs: 700_000, saving: false })

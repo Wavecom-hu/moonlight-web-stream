@@ -76,8 +76,10 @@ export function receivePlayback(current: Playback | undefined, data: unknown, no
     // A küszöböket a szülő időzíti. A keret csak a jelzés láthatóságát kezeli.
     const delivered = new Set(shown)
     for (const n of thresholds) delivered.add(n)
-    const notice = finalNotice(current) ? current.notice : { thresholds, received: now }
-    return { ...current, shown: delivered, notice }
+    // A még látható jelzés küszöbei megmaradnak, így ütemezésváltáskor sem tűnik el idő előtt.
+    const visible = playbackView(current, now).saving ? current.notice?.thresholds ?? [] : []
+    const merged = [...new Set([...visible, ...thresholds])].sort((a, b) => b - a)
+    return { ...current, shown: delivered, notice: { thresholds: merged, received: now } }
 }
 
 export function playbackView(sample: Playback | undefined, now: number) {
