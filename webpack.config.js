@@ -11,13 +11,25 @@ import CopyPlugin from "copy-webpack-plugin";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Kiadáskor a teljes, verzióhoz kötött forrásarchívum címét kell megadni.
-const sourceUrl = new URL(process.env.WAVECOM_SOURCE_URL ?? "https://github.com/Wavecom-hu/moonlight-web-stream");
-if (sourceUrl.protocol !== "https:" || sourceUrl.username || sourceUrl.password) {
-    throw new Error("A WAVECOM_SOURCE_URL nyilvános HTTPS-cím legyen.");
+function getSourceUrl(mode) {
+    const value = process.env.WAVECOM_SOURCE_URL?.trim();
+    if (!value && mode === "development") {
+        return "https://github.com/Wavecom-hu/moonlight-web-stream";
+    }
+
+    const url = value && URL.parse(value);
+    if (!url || url.protocol !== "https:" || url.username || url.password) {
+        throw new Error("A WAVECOM_SOURCE_URL megadása kötelező. Nyilvános HTTPS-címet adj meg.");
+    }
+    // A nyilvános fork rögzített címkéjének teljes forrásarchívuma.
+    const archive = /^\/[^/]+\/[^/]+\/archive\/refs\/tags\/([\w][\w.+-]*)\.(?:tar\.gz|zip)$/.exec(url.pathname);
+    if (mode !== "development" && (!archive || archive[1] === "latest" || url.search || url.hash)) {
+        throw new Error("A WAVECOM_SOURCE_URL a kiadás címkézett forrásarchívumára mutasson (archive/refs/tags/<címke>.tar.gz vagy .zip).");
+    }
+    return url.href;
 }
 
-export default {
+export default (_env, argv = {}) => ({
     entry: {
         // TODO: also include i18n
         common: ["./web/styles/index.ts"],
@@ -56,7 +68,7 @@ export default {
         ],
     },
     plugins: [
-        new webpack.DefinePlugin({ WAVECOM_SOURCE_URL: JSON.stringify(sourceUrl.href) }),
+        new webpack.DefinePlugin({ WAVECOM_SOURCE_URL: JSON.stringify(getSourceUrl(argv.mode)) }),
         new HtmlWebpackPlugin({
             filename: 'index.html',
             template: './web/index.html',
@@ -98,4 +110,4 @@ export default {
         "./config.js": "window.__CONFIG_JS__",
         "../../libopenh264/decoder.js": "window.__OPENH264_DECODER__",
     }
-};
+});

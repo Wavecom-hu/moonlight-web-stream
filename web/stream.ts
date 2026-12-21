@@ -112,7 +112,8 @@ class ViewerApp implements Component {
 
     private fullscreenOnNextInteractionArmed: boolean = false
     private pendingAutoFullscreenTouchGesture: boolean = false
-    private pendingAutoFullscreenMouseGesture: boolean = false
+    private fullscreenMouseButton: number | null = null
+    private readonly gameMouseButtons = new Set<number>()
 
     private toggleFullscreenWithKeybind: boolean = false
 
@@ -200,7 +201,6 @@ class ViewerApp implements Component {
         element.addEventListener("paste", this.onPaste.bind(this))
 
         element.addEventListener("mousedown", this.onMouseButtonDown.bind(this), { passive: false })
-        element.addEventListener("mouseup", this.onMouseButtonUp.bind(this), { passive: false })
         element.addEventListener("mousemove", this.onMouseMove.bind(this), { passive: false })
         element.addEventListener("wheel", this.onMouseWheel.bind(this), { passive: false })
         element.addEventListener("contextmenu", this.onContextMenu.bind(this), { passive: false })
@@ -240,6 +240,8 @@ class ViewerApp implements Component {
             this.sidebar.onCapabilitiesChange(data.capabilities)
             this.addListeners(document)
             this.addListeners(document.getElementById("input") as HTMLDivElement)
+            // A játékban lenyomott gomb felengedését a sáv eseménykezelője előtt figyeljük.
+            document.addEventListener("mouseup", this.onMouseButtonUp.bind(this), { capture: true })
             this.stream.getStats().setEnabled(true)
             let context: AudioContext | undefined
             for (let pipe: Pipe | null = this.stream.getAudioPlayer(); pipe; pipe = pipe.getBase()) {
@@ -410,7 +412,7 @@ class ViewerApp implements Component {
     onMouseButtonDown(event: MouseEvent) {
         if (this.consumeAutoFullscreenInteraction()) {
             this.onUserInteraction()
-            this.pendingAutoFullscreenMouseGesture = true
+            this.fullscreenMouseButton = event.button
             event.preventDefault()
             event.stopPropagation()
             return
@@ -419,27 +421,28 @@ class ViewerApp implements Component {
         this.onUserInteraction()
 
         event.preventDefault()
-        this.stream.getInput().onMouseDown(event, this.getStreamRect());
+        this.gameMouseButtons.add(event.button)
+        this.stream.getInput().onMouseDown(event, this.getStreamRect())
 
         event.stopPropagation()
     }
     onMouseButtonUp(event: MouseEvent) {
-        if (this.pendingAutoFullscreenMouseGesture) {
-            this.pendingAutoFullscreenMouseGesture = false
+        if (this.fullscreenMouseButton === event.button) {
+            this.fullscreenMouseButton = null
             event.preventDefault()
             event.stopPropagation()
             return
         }
 
-        this.onUserInteraction()
+        if (!this.gameMouseButtons.delete(event.button)) return
 
+        this.onUserInteraction()
         event.preventDefault()
         this.stream.getInput().onMouseUp(event)
-
         event.stopPropagation()
     }
     onMouseMove(event: MouseEvent) {
-        if (this.pendingAutoFullscreenMouseGesture) {
+        if (this.fullscreenMouseButton !== null) {
             event.preventDefault()
             event.stopPropagation()
             return

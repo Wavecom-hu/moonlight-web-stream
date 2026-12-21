@@ -96,15 +96,23 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
         }, true)
     }
 
+    // A fókusz már a helyben lenyomott billentyű felengedése előtt visszatérhet a játékra.
     const localKeys = new Set<string>()
     window.addEventListener("keydown", event => {
         const dialog = about.open ? about : confirm.open ? confirm : null
         const back = event.key === "BrowserBack" || event.key === "GoBack" ||
             event.keyCode === 10009 || event.keyCode === 461
-        const menu = event.key === "F2" || back
+        const shortcut = event.key === "F2" || back ||
+            (event.key === "Escape" && (dialog || bar.contains(document.activeElement)))
         const local = event.target instanceof Element && event.target.closest(".wc")
-        if (local || menu) localKeys.add(event.code || event.key)
-        if (menu || (event.key === "Escape" && (dialog || bar.contains(document.activeElement)))) {
+        const key = event.code || event.key
+        if (!local && localKeys.has(key)) {
+            event.preventDefault()
+            event.stopPropagation()
+            return
+        }
+        if (local || shortcut) localKeys.add(key)
+        if (shortcut) {
             event.preventDefault()
             event.stopPropagation()
             if (event.repeat) return
@@ -119,7 +127,6 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
             event.preventDefault()
         }
     }, true)
-    // Az Enter lenyomása közben a fókusz már visszakerülhetett a játékra.
     window.addEventListener("keyup", event => {
         if (localKeys.delete(event.code || event.key)) event.stopPropagation()
     }, true)

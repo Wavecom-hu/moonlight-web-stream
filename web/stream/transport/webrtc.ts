@@ -78,12 +78,11 @@ export class WebRTCTransport implements Transport {
         }
         const sdp = webrtcSessionOfferApply(offer.sdp ?? "", this.sdpOfferOptions)
 
-        this.sendIceCandidates()
-
         return sdp
     }
     async setAnswer(response: WebRTCAnswer): Promise<void> {
         this.location = response.location
+        void this.sendIceCandidates()
 
         this.sdpAnswer = webrtcSessionAnswerParse(response.answerSdp)
         await this.peer.setRemoteDescription({
@@ -153,7 +152,7 @@ export class WebRTCTransport implements Transport {
     }
 
     // -- Trickle Ice
-    private iceCandidateSendTimer: number | null = null
+    private sendingIceCandidates = false
     private pendingIceCandidates: Array<string> = []
     private onIceCandidate(event: RTCPeerConnectionIceEvent) {
         if (!event.candidate) {
@@ -163,26 +162,29 @@ export class WebRTCTransport implements Transport {
         const candidate = event.candidate.toJSON().candidate
         if (candidate) {
             this.pendingIceCandidates.push(candidate)
+            void this.sendIceCandidates()
         }
     }
 
-    private boundSendIceCandidates = this.sendIceCandidates.bind(this)
     private async sendIceCandidates() {
-        this.iceCandidateSendTimer = null
-        if (this.location && this.pendingIceCandidates.length > 0) {
-            const trickleIceSdpFrag = this.pendingIceCandidates.map(x => `a=${x}`).join("\r\n")
+        if (!this.location || this.sendingIceCandidates) return
 
-            await fetchApi(this.api, this.location, "PATCH", {
-                noUrlModify: true,
-                trickleIceSdpFrag,
-                response: "ignore",
-            }).catch(() => this.onclose?.(this.wasConnected ? "failed" : "failednoconnect"))
-
-            this.pendingIceCandidates = []
-        }
-
-        if (this.peer.connectionState !== "closed" && this.peer.iceGatheringState != "complete") {
-            this.iceCandidateSendTimer = globalObject().setTimeout(this.boundSendIceCandidates, 2000)
+        this.sendingIceCandidates = true
+        try {
+            while (this.peer.connectionState !== "closed" && this.pendingIceCandidates.length > 0) {
+                // A PATCH közben érkező jelöltek a következő adagba kerülnek.
+                const batch = this.pendingIceCandidates
+                this.pendingIceCandidates = []
+                await fetchApi(this.api, this.location, "PATCH", {
+                    noUrlModify: true,
+                    trickleIceSdpFrag: batch.map(x => `a=${x}`).join("\r\n"),
+                    response: "ignore",
+                })
+            }
+        } catch {
+            this.onclose?.(this.wasConnected ? "failed" : "failednoconnect")
+        } finally {
+            this.sendingIceCandidates = false
         }
     }
 
@@ -290,9 +292,7 @@ export class WebRTCTransport implements Transport {
         this.controlStream.stop()
         this.peer.close()
 
-        // Delete the ice candidate send loop
-        globalObject().clearTimeout(this.iceCandidateSendTimer)
-        this.iceCandidateSendTimer = null
+        this.pendingIceCandidates = []
 
         // Delete our current session on the server
         if (this.location) {
