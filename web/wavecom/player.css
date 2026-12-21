@@ -192,7 +192,7 @@ dialog.wc pre {
     margin: 0 1rem;
     padding: 0;
 }
-body:has(#wc-save:not(:empty)) #notification-list .notification-list { top: 9rem; }
+body:has(#wc-save:not(:empty)) #notification-list .notification-list { top: 12rem; }
 #notification-list .notification-element {
     background: var(--surface);
     color: var(--ink);

@@ -9,7 +9,8 @@ type Playback = {
     schedule?: ReadonlySet<number>
     last?: number
     shown: ReadonlySet<number>
-    notice?: { thresholds: number[], received: number }
+    // Küszöb és az átvétel monoton ideje.
+    notice?: ReadonlyMap<number, number>
 }
 
 function exact(data: object, ...fields: string[]) {
@@ -36,9 +37,9 @@ export function remaining(sample: Playback, now: number) {
     return Math.max(0, sample.remainingMs - (now - sample.received))
 }
 
-function finalNotice({ notice, last }: Playback) {
-    // Mindkét lista csökkenő, a jelzés az ütemezés nem üres részhalmaza.
-    return !!notice && notice.thresholds[notice.thresholds.length - 1] === last
+// Az utolsó küszöb jelzése a végéig marad, a többi a saját átvételétől 12 másodpercig.
+function visibleNotice({ notice, last }: Playback, now: number) {
+    return new Map([...notice ?? []].filter(([n, received]) => n === last || now - received < 12_000))
 }
 
 export function receivePlayback(current: Playback | undefined, data: unknown, now: number): Playback | undefined {
@@ -62,10 +63,7 @@ export function receivePlayback(current: Playback | undefined, data: unknown, no
 
     if (type === "save_schedule") {
         const schedule = new Set(thresholds)
-        const active = current.notice && playbackView(current, now).saving
-            ? current.notice.thresholds.filter(n => schedule.has(n)) : []
-        const notice = current.notice && active.length
-            ? { thresholds: active, received: current.notice.received } : undefined
+        const notice = new Map([...visibleNotice(current, now)].filter(([n]) => schedule.has(n)))
         return { ...current, schedule, last: thresholds[thresholds.length - 1], notice }
     }
 
@@ -74,19 +72,15 @@ export function receivePlayback(current: Playback | undefined, data: unknown, no
         thresholds.some(n => !schedule.has(n)) || thresholds.every(n => shown.has(n))) return current
 
     // A küszöböket a szülő időzíti. A keret csak a jelzés láthatóságát kezeli.
-    const delivered = new Set(shown)
-    for (const n of thresholds) delivered.add(n)
-    // A még látható jelzés küszöbei megmaradnak, így ütemezésváltáskor sem tűnik el idő előtt.
-    const visible = playbackView(current, now).saving ? current.notice?.thresholds ?? [] : []
-    const merged = [...new Set([...visible, ...thresholds])].sort((a, b) => b - a)
-    return { ...current, shown: delivered, notice: { thresholds: merged, received: now } }
+    const notice = visibleNotice(current, now)
+    for (const n of thresholds) if (!shown.has(n)) notice.set(n, now)
+    return { ...current, shown: new Set([...shown, ...thresholds]), notice }
 }
 
 export function playbackView(sample: Playback | undefined, now: number) {
     if (!sample) return { remainingMs: null, saving: false }
     const remainingMs = remaining(sample, now)
-    const saving = remainingMs > 0 && !!sample.notice &&
-        (finalNotice(sample) || now - sample.notice.received < 12_000)
+    const saving = remainingMs > 0 && visibleNotice(sample, now).size > 0
     return { remainingMs, saving }
 }
 
