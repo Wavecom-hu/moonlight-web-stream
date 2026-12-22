@@ -40,6 +40,10 @@ window.parent.postMessage({ type: "player_exit" }, location.origin)
 
 Indítási hiba esetén az üzenet már a `Location` előtt megérkezhet. Megerősített kilépéskor, az adatfolyam végén vagy végzetes hiba esetén a `stream.stop()` kísérlete után érkezik, sikertelen bontáskor is. Az üzenet önmagában nem igazolja a szerveroldali lezárást. A szülőoldali kezelés a Play repó feladata.
 
+Az azonos eredetű `DELETE /connection` kérés `X-Playback-Exit` fejlécében a lejátszó a helyi `peer.close()` előtt rögzített okot küldi. Az érték `user`, `unload`, `stream_ended`, `stream_error`, `fatal`, `rtc_failed`, `rtc_closed`, `ice_failed` vagy `expired`. A fejléc csak diagnosztikai adat, régi kapuval is elhagyható a feldolgozása. A `player_exit` üzenet alakja változatlan.
+
+A kapu szülőoldala a saját WSS-kapcsolatának `4001` zárókódja alapján jelzi a lejáratot. A lejátszó kizárólag az azonos eredetű szülőablaktól fogadja el a pontosan egy mezős `{ type: "playback_expired" }` üzenetet. Ekkor „A foglalás véget ért.” jelenik meg. A késői RTC-hiba ezt már nem írhatja felül. Régi kapuval a lejátszó a megszokott üzeneteket használja.
+
 ## Kiadási fordítás a NAB6 gépen
 
 Dockerben a `rust:1.100.0-bookworm` képből indulj, Node.js `26.4.0` és npm `11.17.0` használatával. A kiadáskor beállított `WAVECOM_SOURCE_URL` változót a `docker run` parancs `--env WAVECOM_SOURCE_URL` kapcsolójával add át a konténernek.

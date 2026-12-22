@@ -2,7 +2,29 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { playbackText } from "../web/locales/hu.ts"
+import { exitReason, isExpiry } from "../web/wavecom/exit.ts"
 import { playbackView, receivePlayback, remaining, watchPlaybackTime } from "../web/wavecom/time.ts"
+
+test("A bontás előtti RTC állapot csak az általános hibát pontosítja", () => {
+    assert.equal(exitReason("fatal", "failed"), "rtc_failed")
+    assert.equal(exitReason("fatal", "closed"), "rtc_closed")
+    assert.equal(exitReason("fatal", "disconnected"), "fatal")
+    for (const reason of ["user", "unload", "stream_ended", "stream_error", "ice_failed", "expired"]) {
+        assert.equal(exitReason(reason, "closed"), reason)
+    }
+})
+
+test("Lejáratot csak az azonos eredetű szülő pontos üzenete jelez", () => {
+    const origin = "https://player.example"
+    const win = { parent: {}, location: { origin } }
+    const event = { source: win.parent, origin, data: { type: "playback_expired" } }
+    assert.ok(isExpiry(win, event))
+    for (const change of [{ source: {} }, { origin: "null" }, { data: { ...event.data, extra: true } }, { data: { type: "player_exit" } }]) {
+        assert.equal(isExpiry(win, { ...event, ...change }), false)
+    }
+    win.parent = win
+    assert.equal(isExpiry(win, { ...event, source: win }), false)
+})
 
 const time = { type: "playback_time", until: 1_800_000_000_000, seq: 1, remainingMs: 600_000 }
 const schedule = { type: "save_schedule", until: time.until, thresholds: [10, 2] }

@@ -1,5 +1,6 @@
 // Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { Api, fetchApi, WebRTCAnswer } from "../../api"
+import { exitReason, type ExitReason } from "../../wavecom/exit"
 import { StreamKeys } from "../../api_bindings"
 import { ActiveGamepads, ClientInputEvent, ClientInputEvent_Tags, ControlPacket, ControlPacketConfig, controlPacketDeserialize, controlPacketSerialize, KeyAction, keyStatesCanStore, keyStatesEmpty, keyStatesSetPressed, MouseButton, MouseButtonAction, PacketDirection, VideoFormats, WebRtcSessionAnswer, webrtcSessionAnswerParse, WebRtcSessionOffer, webrtcSessionOfferApply } from "../../uniffi/moonlight_common_bindings"
 import { globalObject, wait } from "../../util"
@@ -133,6 +134,7 @@ export class WebRTCTransport implements Transport {
     }
 
     private wasConnected = false
+    private failure?: ExitReason
     private onStateChange() {
         if (this.peer.connectionState == "connected") {
             this.wasConnected = true
@@ -143,6 +145,7 @@ export class WebRTCTransport implements Transport {
                 }
             }).catch(() => this.onclose?.("failed"))
         } else if (this.peer.connectionState == "failed" || this.peer.connectionState == "closed") {
+            this.failure ??= exitReason("fatal", this.peer.connectionState)
             const shutdown = this.wasConnected ? "failed" : "failednoconnect"
 
             if (this.onclose) {
@@ -182,6 +185,7 @@ export class WebRTCTransport implements Transport {
                 })
             }
         } catch {
+            this.failure ??= "ice_failed"
             this.onclose?.(this.wasConnected ? "failed" : "failednoconnect")
         } finally {
             this.sendingIceCandidates = false
@@ -287,7 +291,8 @@ export class WebRTCTransport implements Transport {
         }
     }
 
-    async close(): Promise<void> {
+    async close(reason: ExitReason = "fatal"): Promise<void> {
+        const cause = exitReason(reason === "fatal" ? this.failure ?? reason : reason, this.peer.connectionState)
         // Close the peer
         this.controlStream.stop()
         this.peer.close()
@@ -298,6 +303,7 @@ export class WebRTCTransport implements Transport {
         if (this.location) {
             try {
                 await fetchApi(this.api, this.location, "DELETE", {
+                    exitReason: cause,
                     keepalive: true,
                     noUrlModify: true,
                     response: "ignore",

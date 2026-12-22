@@ -1,5 +1,6 @@
 import { App, DeleteHostQuery, DeleteUserRequest, DetailedHost, DetailedUser, GetAppImageQuery, GetAppsQuery, GetAppsResponse, GetHostQuery, GetHostResponse, GetHostsResponse, GetUserQuery, GetUsersResponse, PatchUserRequest, PostCancelRequest, PostCancelResponse, PostLoginRequest, PostPairRequest, PostPairResponse1, PostPairResponse2, PostUserRequest, PostWakeUpRequest, PostHostRequest, PostHostResponse, UndetailedHost, PatchHostRequest, GetRolesResponse, GetRoleResponse, GetRoleQuery, DeleteRoleQuery, PatchRoleRequest, PostRoleResponse, PostRoleRequest, DetailedRole, PutDefaultUserRequest, PutDefaultRoleRequest, GetDefaultRoleResponse, GetDefaultUserResponse, } from "./api_bindings"
 import { showNotification } from "./component/notification"
+import type { ExitReason } from "./wavecom/exit"
 import { showMessage, showModal } from "./component/modal/index"
 import { ApiUserPasswordPrompt } from "./component/modal/login"
 import { buildUrl } from "./config_"
@@ -87,6 +88,7 @@ export type Api = {
 }
 
 export type ApiFetchInit = {
+    exitReason?: ExitReason,
     noUrlModify?: boolean,
     query?: any,
     noTimeout?: boolean,
@@ -122,6 +124,7 @@ function buildRequest(api: Api, endpoint: string, method: string, init?: ApiFetc
     }
 
     const headers: any = {};
+    if (method === DELETE && init?.exitReason) headers["X-Playback-Exit"] = init.exitReason
 
     if (api.bearer) {
         headers["Authorization"] = `Bearer ${api.bearer}`;

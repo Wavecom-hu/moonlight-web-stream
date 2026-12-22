@@ -19,6 +19,7 @@ import type { Pipe } from "./stream/pipeline"
 import "./styles/index"
 import playerStyle from "./wavecom/player.css"
 import { createControls } from "./wavecom/controls"
+import { isExpiry, type ExitReason } from "./wavecom/exit"
 import { LogLevel, uniffiInitAsync, Logger as UniffiLogger, setLogger as uniffiSetLogger } from "./uniffi/entry"
 import { NativeScreenKeyboard } from "./keyboard/native_keyboard"
 import { SimulatedKeyboard } from "./keyboard/simulated_keyboard"
@@ -102,6 +103,7 @@ class ViewerApp implements Component {
     private div = document.createElement("div")
 
     private ended = false
+    private expired = false
     private screenKeyboard: ScreenKeyboard
 
     private localTouchCursorDiv = document.createElement("div")
@@ -167,6 +169,13 @@ class ViewerApp implements Component {
 
         this.stream = new Stream(this.api, hostId, appId, settings, [browserWidth, browserHeight], bootstrapRole.permissions)
         this.startStream(settings)
+        window.addEventListener("message", event => {
+            if (!isExpiry(window, event) || this.expired) return
+            this.expired = true
+            const message = "A foglalás véget ért."
+            if (this.ended) controls.ended(message)
+            else void this.exit("expired", message)
+        })
 
         window.addEventListener("blur", () => {
             this.stream.getInput().raiseAllKeys()
@@ -181,7 +190,7 @@ class ViewerApp implements Component {
         window.addEventListener("beforeunload", async () => {
             // Stop the current stream
             controls.stopTime()
-            await this.stream.stop()
+            await this.stream.stop("unload")
         })
 
         document.addEventListener("pointerlockchange", this.onPointerLockChange.bind(this))
@@ -269,23 +278,23 @@ class ViewerApp implements Component {
                 showNotification("A böngésződ nem támogatja a kontrollert.", "warn")
             }
         } else if (data.type === "streamEnded") {
-            void this.exit(data.graceful ? undefined : I.stream.serverMessage(""))
+            void this.exit(data.graceful ? "stream_ended" : "stream_error", data.graceful ? undefined : I.stream.serverMessage(""))
         } else if (data.type === "addDebugLine" &&
             (data.additional?.type === "fatal" || data.additional?.type === "fatalDescription")) {
-            void this.exit(I.stream.serverMessage(""))
+            void this.exit("fatal", I.stream.serverMessage(""))
         }
     }
 
-    async exit(message = "A lejátszás véget ért. Bezárhatod az ablakot.") {
+    async exit(reason: ExitReason = "user", message = "A lejátszás véget ért. Bezárhatod az ablakot.") {
         if (this.ended) return
         this.ended = true
         this.fullscreenOnNextInteractionArmed = false
         controls.ended(message)
         if (this.isFullscreen()) void this.exitFullscreen()
         try {
-            await this.stream.stop()
+            await this.stream.stop(reason)
         } catch {
-            controls.ended("A bontás nem sikerült. Zárd be a lejátszó ablakát.")
+            if (!this.expired) controls.ended("A bontás nem sikerült. Zárd be a lejátszó ablakát.")
         } finally {
             notifyExit()
         }

@@ -1,5 +1,6 @@
 // Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import { Api, apiWebRTCConfiguration, apiWebRTCOffer } from "../api"
+import type { ExitReason } from "../wavecom/exit"
 import { Component } from "../component/index"
 import { Settings, TransportType } from "../component/settings_menu"
 import { ControlPacket, ControlPacket_Tags, TerminationReason_Tags, VideoFormats } from "../uniffi/moonlight_common_bindings"
@@ -558,12 +559,12 @@ export class Stream implements Component {
         return this.microphoneListener
     }
 
-    async stop(): Promise<boolean> {
+    async stop(reason: ExitReason = "fatal"): Promise<boolean> {
         this.stats.setEnabled(false)
         this.input.onStreamStop()
         const transport = this.transport
         this.transport = null
-        await transport?.close()
+        await transport?.close(reason)
 
         return true
     }

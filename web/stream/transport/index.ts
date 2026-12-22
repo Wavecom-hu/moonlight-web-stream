@@ -1,5 +1,6 @@
 import { ClientInputEvent, ControlPacket, ControlPacketConfig, controlPacketConfigNew, ServerType, VideoFormats } from "../../uniffi/moonlight_common_bindings"
 import { AudioPlayerSetup } from "../audio/index"
+import type { ExitReason } from "../../wavecom/exit"
 import { StreamCapabilities } from "../index"
 import { Pipe, Pipeline } from "../pipeline"
 import { StatValue } from "../stats"
@@ -52,7 +53,7 @@ export interface Transport {
 
     onconnect: ((connectData: TransportConnectData) => void) | null
     onclose: ((shutdown: TransportShutdown) => void) | null
-    close(): Promise<void>
+    close(reason?: ExitReason): Promise<void>
 
     // -- Only allowed after onconnect was called
     connectVideoPipeline(pipeline: Pipeline): Promise<Pipe>
