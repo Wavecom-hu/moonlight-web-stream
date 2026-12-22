@@ -27,8 +27,9 @@
     "build": "npm run prebuild && webpack --mode=production",
     "prebuild": "npm run generate-bindings && npm run build-moonlight-common",
     "generate-bindings": "cargo test export_bindings",
-    "build-moonlight-common": "npm run ubrn:checkout && npm run ubrn:build",
+    "build-moonlight-common": "npm run ubrn:checkout && npm run ubrn:lock && npm run ubrn:build",
     "ubrn:checkout": "ubrn checkout",
+    "ubrn:lock": "node -e \"const fs = require('fs'); fs.mkdirSync('rust_modules/wasm', { recursive: true }); fs.copyFileSync('Cargo.wasm.lock', 'rust_modules/wasm/Cargo.lock')\"",
     "ubrn:build": "ubrn build web"
   },
   "license": "GPL-3.0-or-later",
