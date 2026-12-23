@@ -22,7 +22,7 @@
     "url": "This is required for uniffi-bindgen-react-native"
   },
   "scripts": {
-    "test:wavecom": "node --test tests/wavecom-time.test.mjs",
+    "test:wavecom": "node --test tests/wavecom-time.test.mjs tests/wavecom-gamepad.test.mjs",
     "dev": "npm run prebuild && webpack --watch --mode=development",
     "build": "npm run prebuild && webpack --mode=production",
     "prebuild": "npm run generate-bindings && npm run build-moonlight-common",

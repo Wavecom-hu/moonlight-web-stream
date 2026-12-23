@@ -9,10 +9,11 @@ export type ControllerConfig = {
 
 // https://w3c.github.io/gamepad/#remapping
 const STANDARD_BUTTONS: Array<keyof ControllerButtons | null> = [
-    "b",
+    // Bottom, right, left, top: cross, circle, square, triangle on a DualSense
     "a",
-    "y",
+    "b",
     "x",
+    "y",
     "lb",
     "rb",
     // These are triggers
