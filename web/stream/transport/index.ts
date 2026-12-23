@@ -17,8 +17,9 @@ export type TransportMicrophoneType = "audiotrack"
 
 // failednoconnect => a connection failed without firstly being established
 // failed => a connection was ungracefully closed
+// rtc_failed => an established WebRTC peer entered the failed state
 // disconnect => a connection was gracefully closed
-export type TransportShutdown = "failednoconnect" | "failed" | "disconnect"
+export type TransportShutdown = "failednoconnect" | "failed" | "rtc_failed" | "disconnect"
 
 export type TransportOptions = {
     appId: number,

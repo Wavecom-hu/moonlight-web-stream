@@ -34,6 +34,7 @@ export type InfoEvent = CustomEvent<
     { type: "app", appName: string } |
     { type: "connectionComplete", capabilities: StreamCapabilities } |
     { type: "videoReady" } |
+    { type: "rtc_failed" } |
     { type: "streamEnded", graceful: boolean, message: string | null } |
     { type: "addDebugLine", line: string, additional?: LogMessageInfo }
 >
@@ -182,6 +183,11 @@ export class Stream implements Component {
         }
 
         if (shutdownReason == "disconnect") {
+            return
+        }
+        if (shutdownReason === "rtc_failed") {
+            const event: InfoEvent = new CustomEvent("stream-info", { detail: { type: "rtc_failed" } })
+            this.eventTarget.dispatchEvent(event)
             return
         }
         this.debugLog(shutdownReason == "failed"

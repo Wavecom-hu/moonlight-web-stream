@@ -262,6 +262,38 @@ test("A player_exit pontosan a típust és az okot küldi a saját eredetre", as
     }
 })
 
+test("Csak a már kapcsolódott WebRTC sikertelen állapota kérhet visszacsatlakozást", async t => {
+    const { parent, origin } = frame(t)
+    const transport = readFileSync(new URL("../web/stream/transport/webrtc.ts", import.meta.url), "utf8")
+    const stream = readFileSync(new URL("../web/stream/index.ts", import.meta.url), "utf8")
+    const stateChange = transport.slice(transport.indexOf("private wasConnected"), transport.indexOf("// -- Trickle Ice"))
+    const start = stream.slice(stream.indexOf("async startConnection()"), stream.indexOf("private transport:"))
+    const Peer = compileFunction(`${stripTypeScriptTypes(`class Peer { ${stateChange} }`)}\nreturn Peer`, ["exitReason"])(exitReason)
+    const Session = compileFunction(`${stripTypeScriptTypes(`class Session { ${start} }`)}\nreturn Session`)()
+    for (const [connected, state, reason] of [[false, "failed", "fatal"], [true, "closed", "fatal"], [true, "failed", "rtc_failed"]]) {
+        const { app } = viewer(t)
+        const peer = new Peer()
+        peer.peer = { connectionState: "connected" }
+        peer.generateConnectData = async () => ({})
+        if (connected) peer.onStateChange()
+        const session = new Session()
+        session.settings = { dataTransport: "webrtc" }
+        session.eventTarget = new EventTarget()
+        session.eventTarget.addEventListener("stream-info", event => app.onInfo(event))
+        session.debugLog = (_, additional) => app.onInfo({ detail: { type: "addDebugLine", additional } })
+        session.tryWebRTCTransport = () => new Promise(resolve => {
+            peer.onclose = resolve
+            peer.peer.connectionState = state
+            peer.onStateChange()
+        })
+        await session.startConnection()
+        await setImmediate()
+        assert.deepEqual(app.stream.stop.mock.calls[0].arguments, [reason])
+        assert.deepEqual(parent.postMessage.mock.calls.map(call => call.arguments), [[{ type: "player_exit", reason }, origin]])
+        parent.postMessage.mock.resetCalls()
+    }
+})
+
 test("Az adatfolyam vége és a kapcsolathiba eltérő okot és szöveget kap", async t => {
     const { parent, origin } = frame(t)
     for (const [detail, reason] of [

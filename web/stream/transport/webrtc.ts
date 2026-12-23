@@ -146,7 +146,8 @@ export class WebRTCTransport implements Transport {
             }).catch(() => this.onclose?.("failed"))
         } else if (this.peer.connectionState == "failed" || this.peer.connectionState == "closed") {
             this.failure ??= exitReason("fatal", this.peer.connectionState)
-            const shutdown = this.wasConnected ? "failed" : "failednoconnect"
+            const shutdown = !this.wasConnected ? "failednoconnect"
+                : this.failure === "rtc_failed" ? "rtc_failed" : "failed"
 
             if (this.onclose) {
                 this.onclose(shutdown)

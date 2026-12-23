@@ -277,6 +277,8 @@ class ViewerApp implements Component {
             if (!navigator.getGamepads) {
                 showNotification("A böngésződ nem támogatja a kontrollert.", "warn")
             }
+        } else if (data.type === "rtc_failed") {
+            void this.exit("rtc_failed", I.stream.serverMessage(""))
         } else if (data.type === "streamEnded") {
             void this.exit(data.graceful ? "stream_ended" : "stream_error", data.graceful ? undefined : I.stream.serverMessage(""))
         } else if (data.type === "addDebugLine" &&
