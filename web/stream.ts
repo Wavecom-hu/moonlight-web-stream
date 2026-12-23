@@ -29,9 +29,9 @@ playerStyle.use()
 const I = getTranslations("hu")
 const controls = createControls(stopPropagationOn)
 
-function notifyExit() {
+function notifyExit(reason: ExitReason) {
     if (window.parent !== window) {
-        window.parent.postMessage({ type: "player_exit" }, location.origin)
+        window.parent.postMessage({ type: "player_exit", reason }, location.origin)
     }
 }
 
@@ -46,7 +46,7 @@ async function startApp() {
     const rootElement = document.getElementById("root");
     if (rootElement == null) {
         controls.ended(I.stream.rootNotFound)
-        return notifyExit()
+        return notifyExit("fatal")
     }
 
     // Get Host and App via Query
@@ -54,7 +54,7 @@ async function startApp() {
     const appIdStr = queryParams.get("appId")
     if (!hostIdStr || !appIdStr || !/^\d+$/.test(hostIdStr) || !/^\d+$/.test(appIdStr)) {
         controls.ended(I.stream.missingHostOrApp)
-        return notifyExit()
+        return notifyExit("fatal")
     }
     const hostId = Number.parseInt(hostIdStr)
     const appId = Number.parseInt(appIdStr)
@@ -92,7 +92,7 @@ window.requestAnimationFrame(() => {
 
 startApp().catch(() => {
     controls.ended("Nem sikerült kapcsolódni. Indítsd újra a játékot az ügyfélkapuból.")
-    notifyExit()
+    notifyExit("fatal")
 })
 
 class ViewerApp implements Component {
@@ -296,7 +296,7 @@ class ViewerApp implements Component {
         } catch {
             if (!this.expired) controls.ended("A bontás nem sikerült. Zárd be a lejátszó ablakát.")
         } finally {
-            notifyExit()
+            notifyExit(reason)
         }
     }
 

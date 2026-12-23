@@ -32,17 +32,19 @@ Node.js 26 alatt futtasd az `npm run test:wavecom` parancsot. A beépített tesz
 
 ## Kilépési üzenet
 
-A beágyazott lejátszó a saját eredetét adja meg a szülőablaknak küldött üzenet céljaként.
+**Előbb a kaput kell frissíteni.** A wavecom-play #449 előtti kapu eldobja a kétmezős üzenetet. A beágyazott lejátszó a saját eredetét adja meg célként.
 
 ```js
-window.parent.postMessage({ type: "player_exit" }, location.origin)
+window.parent.postMessage({ type: "player_exit", reason }, location.origin)
 ```
 
-Indítási hiba esetén az üzenet már a `Location` előtt megérkezhet. Megerősített kilépéskor, az adatfolyam végén vagy végzetes hiba esetén a `stream.stop()` kísérlete után érkezik, sikertelen bontáskor is. Az üzenet önmagában nem igazolja a szerveroldali lezárást. A szülőoldali kezelés a Play repó feladata.
+A kapu a `stream_error`, `fatal`, `rtc_failed`, `rtc_closed` és `ice_failed` okokat kapcsolathibaként jelzi. A `user`, `unload`, `stream_ended` és `expired` rendes kilépésnek számít.
 
-Az azonos eredetű `DELETE /connection` kérés `X-Playback-Exit` fejlécében a lejátszó a helyi `peer.close()` előtt rögzített okot küldi. Az érték `user`, `unload`, `stream_ended`, `stream_error`, `fatal`, `rtc_failed`, `rtc_closed`, `ice_failed` vagy `expired`. A fejléc csak diagnosztikai adat, régi kapuval is elhagyható a feldolgozása. A `player_exit` üzenet alakja változatlan.
+Indítási hibánál az üzenet oka `fatal`, és már a `Location` előtt megérkezhet. Futó lejátszásnál a lejátszó a bontási kísérlet után egyszer jelez, akkor is, ha a `stream.stop()` hibát dob. Ez nem igazolja a szerveroldali lezárást.
 
-A kapu szülőoldala a saját WSS-kapcsolatának `4001` zárókódja alapján jelzi a lejáratot. A lejátszó kizárólag az azonos eredetű szülőablaktól fogadja el a pontosan egy mezős `{ type: "playback_expired" }` üzenetet. Ekkor „A foglalás véget ért.” jelenik meg. A késői RTC-hiba ezt már nem írhatja felül. Régi kapuval a lejátszó a megszokott üzeneteket használja.
+RTC- vagy ICE-hibánál a szülő `fatal` okot kap. Az azonos eredetű `DELETE /connection` kérés diagnosztikai `X-Playback-Exit` fejlécében a lejátszó a helyi `peer.close()` előtt pontosíthatja ezt az okot.
+
+A kapu szülőoldala a saját WSS-kapcsolatának `4001` zárókódja alapján jelzi a lejáratot. A lejátszó kizárólag az azonos eredetű szülőablaktól fogadja el a pontosan egy mezős `{ type: "playback_expired" }` üzenetet. Ekkor „A foglalás véget ért.” jelenik meg. A késői RTC-hiba ezt már nem írhatja felül.
 
 ## Kiadási fordítás a NAB6 gépen
 

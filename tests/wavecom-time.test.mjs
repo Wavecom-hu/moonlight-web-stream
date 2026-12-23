@@ -1,7 +1,11 @@
 // Wavecom Play, 2026-12-21, GPL-3.0-or-later
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { stripTypeScriptTypes } from "node:module"
 import test from "node:test"
-import { playbackText } from "../web/locales/hu.ts"
+import { setImmediate } from "node:timers/promises"
+import { compileFunction } from "node:vm"
+import { hu, playbackText } from "../web/locales/hu.ts"
 import { exitReason, isExpiry } from "../web/wavecom/exit.ts"
 import { playbackView, receivePlayback, remaining, watchPlaybackTime } from "../web/wavecom/time.ts"
 
@@ -211,6 +215,88 @@ function frame(t) {
     }
     return { win, doc, parent, origin, send }
 }
+
+// A böngészős importok és a generált kötések nélkül futtatjuk a valódi indítási és kilépési ágakat.
+const streamSource = readFileSync(new URL("../web/stream.ts", import.meta.url), "utf8")
+const loadViewer = compileFunction(stripTypeScriptTypes(
+    streamSource.slice(streamSource.indexOf("function notifyExit"), streamSource.indexOf("class ViewerSidebar"))
+) + "\nreturn ViewerApp", ["controls", "I", "buildUrl", "uniffiInitAsync", "apiAuthenticate", "apiGetRole"])
+
+function viewer(t, stop = async () => true) {
+    window.requestAnimationFrame = () => {}
+    // Csak az indítási próbák engedik tovább a hitelesítést.
+    const auth = Promise.withResolvers()
+    const ended = t.mock.fn()
+    const ViewerApp = loadViewer({ ended }, hu, path => path, () => {}, () => auth.promise, () => ({}))
+    const app = Object.create(ViewerApp.prototype)
+    app.stream = { stop: t.mock.fn(stop) }
+    return { app, ended, auth }
+}
+
+test("Sikertelen hitelesítés, hiányzó gyökérelem vagy indítási adat esetén az ok fatal", async t => {
+    const { doc, parent, origin } = frame(t)
+    for (const [authenticated, root, message] of [
+        [false, null, "Nem sikerült kapcsolódni. Indítsd újra a játékot az ügyfélkapuból."],
+        [true, null, hu.stream.rootNotFound],
+        [true, {}, hu.stream.missingHostOrApp],
+    ]) {
+        doc.getElementById = () => root
+        const { auth, ended } = viewer(t)
+        auth.resolve(authenticated)
+        await setImmediate()
+        assert.deepEqual(ended.mock.calls[0].arguments, [message])
+        assert.deepEqual(parent.postMessage.mock.calls.map(call => call.arguments), [[{ type: "player_exit", reason: "fatal" }, origin]])
+        parent.postMessage.mock.resetCalls()
+    }
+})
+
+test("A player_exit pontosan a típust és az okot küldi a saját eredetre", async t => {
+    const { parent, origin } = frame(t)
+    for (const reason of ["user", "unload", "stream_ended", "stream_error", "fatal", "rtc_failed", "rtc_closed", "ice_failed", "expired"]) {
+        const { app } = viewer(t)
+        await app.exit(reason)
+        assert.deepEqual(parent.postMessage.mock.calls.map(call => call.arguments), [[{ type: "player_exit", reason }, origin]])
+        parent.postMessage.mock.resetCalls()
+    }
+})
+
+test("Az adatfolyam vége és a kapcsolathiba eltérő okot és szöveget kap", async t => {
+    const { parent, origin } = frame(t)
+    for (const [detail, reason] of [
+        [{ type: "streamEnded", graceful: true }, "stream_ended"],
+        [{ type: "streamEnded", graceful: false }, "stream_error"],
+        [{ type: "addDebugLine", additional: { type: "fatal" } }, "fatal"],
+        [{ type: "addDebugLine", additional: { type: "fatalDescription" } }, "fatal"],
+    ]) {
+        const { app, ended } = viewer(t)
+        app.onInfo({ detail })
+        await setImmediate()
+        assert.deepEqual(parent.postMessage.mock.calls[0].arguments, [{ type: "player_exit", reason }, origin])
+        assert.match(ended.mock.calls[0].arguments[0], reason === "stream_ended" ? /A lejátszás véget ért/ : /Megszakadt a kapcsolat/)
+        parent.postMessage.mock.resetCalls()
+    }
+})
+
+test("Sikertelen bontás után is csak egyszer, az első okkal jelez", async t => {
+    const { parent, origin } = frame(t)
+    const stop = Promise.withResolvers()
+    const { app } = viewer(t, () => stop.promise)
+    const exiting = app.exit("stream_error")
+    await app.exit()
+    assert.equal(parent.postMessage.mock.callCount(), 0)
+    stop.reject(new Error())
+    await exiting
+    await app.exit("fatal")
+    assert.equal(app.stream.stop.mock.callCount(), 1)
+    assert.deepEqual(parent.postMessage.mock.calls.map(call => call.arguments), [[{ type: "player_exit", reason: "stream_error" }, origin]])
+})
+
+test("Önálló lapon nincs player_exit", async t => {
+    const { win } = frame(t)
+    win.parent = win
+    win.postMessage = assert.fail
+    await viewer(t).app.exit()
+})
 
 test("A fogadó már működik az egyszeri player_ready elküldésekor", t => {
     const { parent, origin, send } = frame(t)
