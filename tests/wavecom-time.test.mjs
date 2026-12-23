@@ -187,12 +187,14 @@ test("Hosszabbítás és visszavonás után is új ütemezés kell, ugyanaz a k�
 test("A magyar időszöveg két perc alatt másodpercet is mutat", () => {
     for (const [ms, label] of [[null, "Idő frissítése…"], [2_520_000, "Hátralévő idő: 42 perc"],
         [2_460_001, "Hátralévő idő: 42 perc"], [120_000, "Hátralévő idő: 2 perc"],
-        [119_000, "Hátralévő idő: 1 perc 59 másodperc"], [1, "Hátralévő idő: 0 perc 1 másodperc"],
-        [0, "Hátralévő idő: 0 perc 0 másodperc"]]) {
+        [119_000, "Hátralévő idő: 1 perc 59 másodperc"], [60_000, "Hátralévő idő: 1 perc 0 másodperc"],
+        [59_000, "Hátralévő idő: 59 másodperc"], [1, "Hátralévő idő: 1 másodperc"],
+        [0, "Hátralévő idő: 0 másodperc"]]) {
         assert.equal(playbackText.time(ms), label)
     }
     assert.equal(`${playbackText.save} ${playbackText.left(600_000)}`, "Mentsd el a játékot! Még 10 perc van hátra.")
     assert.equal(playbackText.left(75_000), "Még 1 perc 15 másodperc van hátra.")
+    assert.equal(playbackText.left(4_001), "Még 5 másodperc van hátra.")
 })
 
 function frame(t) {

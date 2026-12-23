@@ -22,7 +22,7 @@ Az üzenetek közvetlenül átadott objektumok. Pontosan a táblázatban felsoro
 | `save_schedule` | `until`, `thresholds` | Az aktuális lejárat küszöbei percben, 1 és 525600 között, szigorúan csökkenő sorrendben. Az üres lista kikapcsolja a jelzést. |
 | `save_notice` | `until`, `thresholds` | Az aktuális ütemezés nem üres részhalmaza, azonos lejárattal és sorrenddel. Több küszöb együtt egy jelzést ad. |
 
-Az első érvényes mintáig a nyitott vezérlősávban „Idő frissítése…” látszik. A lejátszó a minta átvétele óta eltelt időt a `performance.now()` alapján vonja le, háttérből visszatérve azonnal újraszámol. A kijelzés két perctől megkezdett perceket, alatta percet és megkezdett másodpercet mutat. Nullánál megáll. Ugyanahhoz a lejárathoz csak a kisebb maradékot veszi át. Frissebb sorszámú, eltérő lejáratú mintánál törli a régi ütemezést és jelzéseket, visszavont hosszabbításkor is. Az adatok csak memóriában élnek.
+Az első érvényes mintáig a nyitott vezérlősávban „Idő frissítése…” látszik. A lejátszó a minta átvétele óta eltelt időt a `performance.now()` alapján vonja le, háttérből visszatérve azonnal újraszámol. A kijelzés két perctől megkezdett perceket mutat. Alatta egész másodpercre kerekít felfelé. Ha az így kapott érték kisebb mint 60, csak a másodperceket írja ki, például „Még 5 másodperc van hátra.” Egyébként a percet és a másodpercet is mutatja. Nullánál megáll. Ugyanahhoz a lejárathoz csak a kisebb maradékot veszi át. Frissebb sorszámú, eltérő lejáratú mintánál törli a régi ütemezést és jelzéseket, visszavont hosszabbításkor is. Az adatok csak memóriában élnek.
 
 A szülő időzíti a mentési jelzéseket. Ütemezés nélkül is láthatod az időt. A felső sáv zárt vezérlés mellett is megjelenik az aktuális maradékkal. Körülbelül 12 másodpercig látható, az utolsó küszöbnél a játék végéig. A `role="status"` jelzéshez nem kell fókuszt váltanod, a kattintás a játékhoz jut. A mentést te végzed a játékban. Bontáskor a lejátszó eltünteti a jelzést, leállítja a frissítést és eltávolítja a figyelőket. Az idő kijelzése önmagában nem bontja a kapcsolatot.
 
@@ -44,7 +44,7 @@ Indítási hibánál az üzenet oka `fatal`, és már a `Location` előtt megér
 
 RTC- vagy ICE-hibánál a szülő `fatal` okot kap. Az azonos eredetű `DELETE /connection` kérés diagnosztikai `X-Playback-Exit` fejlécében a lejátszó a helyi `peer.close()` előtt pontosíthatja ezt az okot.
 
-A kapu szülőoldala a saját WSS-kapcsolatának `4001` zárókódja alapján jelzi a lejáratot. A lejátszó kizárólag az azonos eredetű szülőablaktól fogadja el a pontosan egy mezős `{ type: "playback_expired" }` üzenetet. Ekkor „A foglalás véget ért.” jelenik meg. A késői RTC-hiba ezt már nem írhatja felül.
+A szülőoldal a saját WSS-kapcsolatának `4001` zárókódja vagy az utolsó érvényes időminta alapján jelezheti a lejáratot. A lejátszó kizárólag az azonos eredetű szülőablaktól fogadja el a pontosan egy mezős `{ type: "playback_expired" }` üzenetet. Ekkor „A foglalás véget ért.” jelenik meg. A késői RTC-hiba ezt már nem írhatja felül.
 
 ## Kiadási fordítás a NAB6 gépen
 

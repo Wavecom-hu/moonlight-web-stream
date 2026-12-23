@@ -4,6 +4,7 @@ import type { Translations } from "./en"
 function duration(ms: number) {
     if (ms >= 120_000) return `${Math.ceil(ms / 60_000)} perc`
     const seconds = Math.ceil(ms / 1000)
+    if (seconds < 60) return `${seconds} másodperc`
     return `${Math.floor(seconds / 60)} perc ${seconds % 60} másodperc`
 }
 
