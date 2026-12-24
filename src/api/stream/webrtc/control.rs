@@ -4,9 +4,7 @@ use std::time::Duration;
 use actix_web::web::Bytes;
 use bytes::BytesMut;
 use futures::future::pending;
-use moonlight_common::types::control::packet::{
-    ControlPacket, ControlPacketConfig, PacketDirection,
-};
+use moonlight_common::types::control::packet::{ControlPacket, ControlPacketConfig};
 use rtc::data_channel::RTCDataChannelState;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::unbounded_channel;
@@ -16,7 +14,7 @@ use tracing::{Instrument, debug, debug_span, info, trace, warn};
 use webrtc::data_channel::{DataChannel, DataChannelEvent};
 use webrtc::peer_connection::PeerConnection;
 
-use crate::api::stream::create_control_packet_config;
+use crate::api::stream::{create_control_packet_config, input};
 use crate::app::AppError;
 
 pub enum ControlChannelEvent {
@@ -103,11 +101,9 @@ impl ControlChannel {
         spawn(
             async move {
                 while let Some(event) = channel.poll().await {
-                    if let DataChannelEvent::OnMessage(message) = event {
-                        if message.is_string {
-                            warn!("received text message on data channel");
-                        }
-
+                    if let DataChannelEvent::OnMessage(message) = event
+                        && !message.is_string
+                    {
                         let _ = on_receive_sender.send(message.data.freeze());
                     }
                 }
@@ -157,8 +153,7 @@ impl ControlChannel {
                         return Ok(ControlChannelEvent::Closed);
                     };
 
-                    let Some(packet) = ControlPacket::deserialize(PacketDirection::ServerBound, &self.config, &packet) else {
-                        warn!(packet = ?packet, "failed to deserialize packet from webrtc client");
+                    let Some(packet) = input::decode(&self.config, &packet) else {
                         continue;
                     };
 
@@ -166,15 +161,13 @@ impl ControlChannel {
                 },
                 result = self.on_main_channel_event.recv() => {
                     let Some(event) = result else {
+                        self.channel_state = RTCDataChannelState::Closed;
                         debug!("closed because of main channel being closed");
                         return Ok(ControlChannelEvent::Closed);
                     };
 
                     match event {
-                        DataChannelEvent::OnMessage(message) => {
-                            if message.is_string {
-                                warn!("received text message on main data channel");
-                            }
+                        DataChannelEvent::OnMessage(message) if !message.is_string => {
                             let _ = self.on_receive_sender.send(message.data.into());
                         }
                         DataChannelEvent::OnOpen => {

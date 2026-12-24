@@ -7,6 +7,7 @@ use moonlight_common::types::{
 
 use crate::api::bindings::StreamPermissions;
 
+mod input;
 pub mod web_socket;
 pub mod webrtc;
 

@@ -1,6 +1,6 @@
 import { Api } from "../../api"
 import { WebSocketChannel, WebSocketClientboundMessage, WebSocketServerboundMessage } from "../../api_bindings"
-import { ClientInputEvent, ControlPacket, ControlPacketConfig, controlPacketDeserialize, controlPacketSerialize, InputBatcher, PacketDirection } from "../../uniffi/moonlight_common_bindings"
+import { ClientInputEvent, ClientInputEvent_Tags, ControlPacket, ControlPacketConfig, controlPacketDeserialize, controlPacketSerialize, InputBatcher, keyStatesEmpty, keyStatesSetPressed, PacketDirection } from "../../uniffi/moonlight_common_bindings"
 import { globalObject } from "../../util"
 import { Logger } from "../log"
 import { buildPipeline, getPipe, OutputPipeStatic, Pipe, Pipeline, pipelineInputType, pipelineToString } from "../pipeline"
@@ -280,6 +280,8 @@ class WebSocketControlStream implements IControlStream {
 
     private batcher: InputBatcher = new InputBatcher()
     private batchSendTimeout: number | null = null
+    private keys = keyStatesEmpty()
+    private sequenceNumber = 0
 
     constructor(ws: WebSocket, config: ControlPacketConfig) {
         this.ws = ws
@@ -287,6 +289,14 @@ class WebSocketControlStream implements IControlStream {
     }
 
     send(input: ClientInputEvent): void {
+        // The bridge accepts keyboard snapshots only. WebSocket delivers changes in order.
+        if (input.tag === ClientInputEvent_Tags.Keyboard) {
+            this.keys = keyStatesSetPressed(this.keys, input.inner.keyCode, input.inner.action)
+            this.sendRaw(new ControlPacket.WebState({ sequenceNumber: this.sequenceNumber, keys: this.keys }))
+            this.sequenceNumber = (this.sequenceNumber + 1) & 0xffff
+            return
+        }
+
         const sendNow = this.batcher.batchInput(input)
         for (const packet of sendNow) {
             this.sendRaw(packet)

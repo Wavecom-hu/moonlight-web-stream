@@ -6,10 +6,7 @@ use moonlight_common::{
         video::stream::VideoStreamEvent,
     },
     tokio::{MoonlightStream, MoonlightStreamEvent},
-    types::control::{
-        CompactKeyStates, KeyAction, KeyCode, KeyFlags, KeyModifiers, MouseButton,
-        MouseButtonAction, packet::ControlPacket,
-    },
+    types::control::packet::ControlPacket,
 };
 use tokio::{select, sync::mpsc};
 use tracing::{debug, info, warn};
@@ -19,6 +16,7 @@ use webrtc::{
     peer_connection::{PeerConnection, RTCPeerConnectionState},
 };
 
+use crate::api::stream::input::InputFilter;
 use crate::{
     api::stream::webrtc::{
         WebRtcHandler,
@@ -43,8 +41,7 @@ pub async fn webrtc_loop(
 ) -> Result<(), AppError> {
     info!("started main webrtc loop");
 
-    let mut last_key_states_sequence_number = 0;
-    let mut last_key_states = CompactKeyStates::default();
+    let mut input = InputFilter::default();
 
     let mut moonlight_disconnected = false;
     let mut peer_was_disconnected = true;
@@ -68,8 +65,11 @@ pub async fn webrtc_loop(
                 peer_was_disconnected = false;
             }
             RTCPeerConnectionState::Failed | RTCPeerConnectionState::Closed => {
-                let _ = stream.disconnect();
-                moonlight_disconnected = true;
+                if !moonlight_disconnected {
+                    input.release(&mut stream);
+                    let _ = stream.disconnect();
+                    moonlight_disconnected = true;
+                }
             }
             _ => {
                 peer_was_disconnected = true;
@@ -158,42 +158,16 @@ pub async fn webrtc_loop(
                     }
                 }
             }
-            result = control_channel.drive() => {
+            _ = input.webrtc_timeout(), if !moonlight_disconnected => {
+                input.release(&mut stream);
+            }
+            result = control_channel.drive(), if !moonlight_disconnected => {
                 let event = result?;
 
                 match event {
-                    ControlChannelEvent::Packet(ControlPacket::WebState { sequence_number, keys }) => {
-                        // The server doesn't support this packet, so we must remove it
-                        if sequence_number <= last_key_states_sequence_number && sequence_number.abs_diff(last_key_states_sequence_number) < 1000 {
-                            // packets can be dropped when the sequence number is larger than the last the sequence number
-                            // and when the sequence number doesn't change dramatically
-                            continue;
-                        }
-                        last_key_states_sequence_number = sequence_number;
-
-                        let modifiers = extract_modifiers(keys);
-
-                        // Find newly pressed keys
-                        for changed_key in (keys & !last_key_states).pressed_iter() {
-                            send_key_change(&mut stream, modifiers, changed_key, KeyAction::Down);
-                        }
-
-                        // Find newly released keys
-                        for changed_key in (last_key_states & !keys).pressed_iter() {
-                            send_key_change(&mut stream, modifiers, changed_key, KeyAction::Up);
-                        }
-
-                        // Update last keys
-                        last_key_states = keys;
-
-                        continue;
-                    }
-                    ControlChannelEvent::Packet(packet) => {
-                        if let Err(err) = stream.send_raw(packet) {
-                            warn!(error = %err, "failed to relay webrtc client packet to server");
-                        }
-                    },
+                    ControlChannelEvent::Packet(packet) => input.relay(&mut stream, packet),
                     ControlChannelEvent::Closed => {
+                        input.release(&mut stream);
                         info!("control channel closed");
                     },
                 }
@@ -217,103 +191,4 @@ pub async fn webrtc_loop(
     }
 
     Ok(())
-}
-
-fn send_key_change(
-    stream: &mut MoonlightStream,
-    modifiers: KeyModifiers,
-    key_code: KeyCode,
-    action: KeyAction,
-) {
-    let mouse_button = match key_code {
-        KeyCode::VK_LBUTTON => Some(MouseButton::Left),
-        KeyCode::VK_MBUTTON => Some(MouseButton::Middle),
-        KeyCode::VK_RBUTTON => Some(MouseButton::Right),
-        KeyCode::VK_XBUTTON1 => Some(MouseButton::X1),
-        KeyCode::VK_XBUTTON2 => Some(MouseButton::X2),
-        _ => None,
-    };
-
-    let packet = if let Some(button) = mouse_button {
-        let action = if action == KeyAction::Down {
-            MouseButtonAction::Press
-        } else {
-            MouseButtonAction::Release
-        };
-
-        ControlPacket::MouseButton { action, button }
-    } else {
-        ControlPacket::Keyboard {
-            action,
-            flags: KeyFlags::empty(),
-            key_code,
-            modifiers,
-            zero: 0,
-        }
-    };
-
-    if let Err(err) = stream.send_raw(packet) {
-        warn!(error = %err, "failed to send control packet");
-    }
-}
-
-fn extract_modifiers(key_states: CompactKeyStates) -> KeyModifiers {
-    // Get current modifiers
-    let mut modifiers = KeyModifiers::empty();
-
-    if key_states.is_pressed(KeyCode::VK_SHIFT).expect("shift key") == KeyAction::Down
-        || key_states
-            .is_pressed(KeyCode::VK_LSHIFT)
-            .expect("left shift key")
-            == KeyAction::Down
-        || key_states
-            .is_pressed(KeyCode::VK_RSHIFT)
-            .expect("right shift key")
-            == KeyAction::Down
-    {
-        modifiers |= KeyModifiers::SHIFT;
-    }
-
-    if key_states
-        .is_pressed(KeyCode::VK_CONTROL)
-        .expect("control key")
-        == KeyAction::Down
-        || key_states
-            .is_pressed(KeyCode::VK_LCONTROL)
-            .expect("left control key")
-            == KeyAction::Down
-        || key_states
-            .is_pressed(KeyCode::VK_RCONTROL)
-            .expect("right control key")
-            == KeyAction::Down
-    {
-        modifiers |= KeyModifiers::CTRL;
-    }
-
-    if key_states.is_pressed(KeyCode::VK_MENU).expect("alt key") == KeyAction::Down
-        || key_states
-            .is_pressed(KeyCode::VK_LMENU)
-            .expect("left alt key")
-            == KeyAction::Down
-        || key_states
-            .is_pressed(KeyCode::VK_RMENU)
-            .expect("right alt key")
-            == KeyAction::Down
-    {
-        modifiers |= KeyModifiers::ALT;
-    }
-
-    if key_states
-        .is_pressed(KeyCode::VK_LWIN)
-        .expect("left windows key")
-        == KeyAction::Down
-        || key_states
-            .is_pressed(KeyCode::VK_RWIN)
-            .expect("right windows key")
-            == KeyAction::Down
-    {
-        modifiers |= KeyModifiers::META;
-    }
-
-    modifiers
 }

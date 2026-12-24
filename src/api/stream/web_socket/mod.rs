@@ -7,6 +7,7 @@ use crate::api::{
     },
     stream::{
         PACKET_SIZE, apply_role_restrictions,
+        input::{self, InputFilter},
         web_socket::delay_controller::{DelayController, DelayState},
     },
 };
@@ -25,7 +26,7 @@ use moonlight_common::{
         connection::{EncryptionFlags, MoonlightStreamSettings, StreamingConfig},
         control::{
             ActiveGamepads,
-            packet::{ControlPacket, ControlPacketConfig, PacketDirection},
+            packet::{ControlPacket, ControlPacketConfig},
         },
         video::{ColorRange, ColorSpace, ServerFrameType, VideoCapabilities, VideoFormats},
     },
@@ -282,6 +283,7 @@ async fn ws_loop(
     let mut last_idr_request = Instant::now();
     let mut resumed_at = Instant::now();
     let mut ws_stopped = false;
+    let mut input = InputFilter::default();
 
     loop {
         if !stream.is_alive() {
@@ -426,6 +428,9 @@ async fn ws_loop(
             }
             // delay controller
             _ = ping_ticker.tick() => {
+                if !ws_stopped {
+                    input.retry_releases(&mut stream);
+                }
                 let bytes = delay_controller.on_ping_send(Instant::now());
 
                 if ws_sender.send(WsData::Ping(bytes)).is_err() {
@@ -454,42 +459,22 @@ async fn ws_loop(
             result = ws_receiver.recv(), if !ws_stopped => {
                 let Some(Ok(message)) = result else {
                     ws_stopped = true;
+                    input.release(&mut stream);
                     let _ = stream.disconnect();
                     continue;
                 };
 
                 match message {
                     Message::Binary(message) => {
-                        if message.is_empty() {
-                            continue;
-                        }
-
-                        if message[0] == WebSocketChannel::CONTROL {
-                            let Some(packet) = ControlPacket::deserialize(
-                                PacketDirection::ServerBound,
-                                &control_config,
-                                &message[1..],
-                            ) else {
-                                warn!(message = ?message, "received unknown control packet");
-                                continue;
-                            };
-
-                            if let Err(err) = stream.send_raw(packet) {
-                                warn!(error = %err, "failed to send control packet");
-                            }
+                        if message.first() == Some(&WebSocketChannel::CONTROL)
+                            && let Some(packet) = input::decode(&control_config, &message[1..])
+                        {
+                            input.relay(&mut stream, packet);
                         }
                     }
                     Message::Text(text) => {
-                        let message = match serde_json::from_str::<WebSocketServerboundMessage>(&text) {
-                            Ok(value) => value,
-                            Err(err) => {
-                                warn!(error = %err, "failed to deserialize serverbound web socket message");
-                                continue;
-                            }
-                        };
-
-                        if let WebSocketServerboundMessage::Stats(StreamStatsServerboundMessage::Ping(id)) =
-                            message
+                        if let Ok(WebSocketServerboundMessage::Stats(StreamStatsServerboundMessage::Ping(id))) =
+                            serde_json::from_str(&text)
                         {
                             send_ws_message(&mut ws_sender, WebSocketClientboundMessage::Stats(StreamStatsClientboundMessage::Pong(id)));
                         }
@@ -504,6 +489,7 @@ async fn ws_loop(
                         // closed connection.
                         info!("client closed the web socket, stopping the host stream");
                         ws_stopped = true;
+                        input.release(&mut stream);
                         let _ = stream.disconnect();
                     }
                     _ => {}
