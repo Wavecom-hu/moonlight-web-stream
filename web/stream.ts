@@ -560,6 +560,7 @@ class ViewerApp implements Component {
         window.requestAnimationFrame(this.onGamepadUpdate.bind(this))
 
         this.stream.getInput().onGamepadUpdate()
+        controls.gamepadInput()
     }
 
     // Fullscreen

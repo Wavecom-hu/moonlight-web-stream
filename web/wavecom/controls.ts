@@ -28,7 +28,8 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
     const confirm = document.querySelector<HTMLDialogElement>("#wc-confirm")!
     let player: PlayerActions | undefined
     let timer: number | undefined
-    let interacted = false
+    const padPressed: boolean[][] = []
+    let audioEvents: AbortController | undefined
     let stopTime: (() => void) | undefined
 
     for (const element of document.querySelectorAll<HTMLElement>(".wc")) {
@@ -103,7 +104,6 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
     // A böngésző a teljes képernyő kérésekor felhasználhatja a gesztust.
     // A hangot előtte, a vezérlőkön és a játékterületen is próbáljuk indítani.
     function enableAudio() {
-        interacted = true
         if (!audioButton.hidden) player?.enableAudio()
     }
     for (const event of ["mousedown", "touchend", "keydown", "click"]) {
@@ -165,6 +165,9 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
                     save.replaceChildren()
                 }
             })
+            audioEvents?.abort()
+            audioEvents = new AbortController()
+            const { signal } = audioEvents
             const audio = document.querySelector<HTMLAudioElement>("audio.audio-stream")
             const track = audio?.srcObject instanceof MediaStream ? audio.srcObject.getAudioTracks()[0] : undefined
             const update = () => {
@@ -175,19 +178,40 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
                 if (audioButton.hidden && document.activeElement === audioButton) player?.focusGame()
             }
             for (const event of ["playing", "pause", "ended", "volumechange", "emptied", "error", "waiting"]) {
-                audio?.addEventListener(event, update)
+                audio?.addEventListener(event, update, { signal })
             }
-            for (const event of ["mute", "unmute", "ended"]) track?.addEventListener(event, update)
-            context?.addEventListener("statechange", update)
+            for (const event of ["mute", "unmute", "ended"]) track?.addEventListener(event, update, { signal })
+            context?.addEventListener("statechange", update, { signal })
             update()
-            if (interacted) enableAudio()
-            if (!about.open) {
+            // Visszacsatlakozás után a böngésző új gesztus nélkül is engedheti a hangot.
+            // Ha elutasítja, a gomb látszik, és a következő gesztus újra próbálkozik.
+            enableAudio()
+            if (!about.open && !confirm.open) {
                 player.focusGame()
                 reveal()
             }
         },
+        // A kontroller nem küld DOM-eseményt. Csak az új lenyomásokat figyeljük.
+        gamepadInput() {
+            if (audioButton.hidden || !navigator.getGamepads) return
+            const pads = navigator.getGamepads()
+            padPressed.length = pads.length
+            let pressed = false
+            for (let i = 0; i < pads.length; i++) {
+                const buttons = pads[i]?.buttons
+                const previous = padPressed[i] ??= []
+                previous.length = buttons?.length ?? 0
+                if (!buttons) continue
+                for (let j = 0; j < buttons.length; j++) {
+                    if (buttons[j].pressed && !previous[j]) pressed = true
+                    previous[j] = buttons[j].pressed
+                }
+            }
+            if (pressed) enableAudio()
+        },
         stopTime: () => stopTime?.(),
         ended(message: string) {
+            audioEvents?.abort()
             stopTime?.()
             player = undefined
             confirm.close()

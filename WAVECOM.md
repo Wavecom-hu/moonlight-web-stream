@@ -2,7 +2,9 @@
 
 A `wavecom` ág alapja a Moonlight Web Stream `v3.1.0`. A magyar lejátszó a Play kapun keresztül, WebRTC kapcsolattal indul. Az oldalsáv és a statisztika rejtve marad. A vezérlősáv egérrel, érintéssel vagy az F2 billentyűvel nyitható meg. Az F2 helyi gyorsbillentyű, a játék nem kapja meg.
 
-A lejátszó az első gesztusra próbálja elindítani a hangot, kezeli a teljes képernyőt, és megerősítést kér kilépéskor. A menüben elérhető a teljes GPL licenc és a forráskód. A kliens nem naplózza az érzékeny kapcsolati és bemeneti adatokat. Az ICE jelölteket a `Location` megérkezésétől sorban küldi. A játékban lenyomott egérgomb felengedését a vezérlősáv fölött is továbbítja.
+A lejátszó minden csatlakozáskor rögtön megpróbálja elindítani a hangot. Ha a böngésződ ezt nem engedi, a „Hang bekapcsolása” gomb látható marad. A lejátszó újra próbálkozik, ha kattintasz, megérinted a képernyőt, lenyomsz egy billentyűt vagy megnyomsz egy gombot a kontrolleren.
+
+A lejátszó kezeli a teljes képernyőt, és megerősítést kér kilépéskor. A menüben elérhető a teljes GPL licenc és a forráskód. A kliens nem naplózza az érzékeny kapcsolati és bemeneti adatokat. Az ICE jelölteket a `Location` megérkezésétől sorban küldi. A játékban lenyomott egérgomb felengedését a vezérlősáv fölött is továbbítja.
 
 ## Egérkurzor játék közben
 
