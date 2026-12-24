@@ -14,7 +14,7 @@ Az F2 és az érintés továbbra is megnyitja a sávot, de önmagában egyik sem
 
 ## Töltőképernyő (w11)
 
-Kapcsolódás közben a Wavecom szalagjele újra és újra megszövi magát. Hibánál és a játék végén a teljes jel áll. Csökkentett mozgás beállításnál nincs animáció. A lap ikonja a két szalagból hajtott play jel.
+Kapcsolódás közben a Wavecom szalagjele újra és újra megszövi magát. Hibánál és a játék végén a teljes jel áll. Csökkentett mozgás beállításnál nincs animáció. A lap ikonja a két szalagból hajtott play jel. A w12 óta a fordítás a `player.css` tartalmát a lapba is beírja, így már az első képkocka is a kész töltőképernyő.
 
 ## Játékvezérlés
 

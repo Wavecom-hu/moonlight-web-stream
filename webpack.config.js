@@ -1,4 +1,5 @@
 // Wavecom Play, 2026-12-21, GPL-3.0-or-later
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import webpack from "webpack";
@@ -79,6 +80,8 @@ export default (_env, argv = {}) => ({
         new HtmlWebpackPlugin({
             filename: 'stream.html',
             template: './web/stream.html',
+            // The first frame must be styled before stream.js arrives.
+            templateParameters: { playerStyle: readFileSync(path.join(__dirname, "web/wavecom/player.css"), "utf8") },
             chunks: ['stream'],
             scriptLoading: 'blocking'
         }),
