@@ -12,6 +12,10 @@ A lejátszó a játékterületen, a videón és a bemeneti rétegen alapból elr
 
 Az F2 és az érintés továbbra is megnyitja a sávot, de önmagában egyik sem jeleníti meg a helyi kurzort a játékterületen. Egérzárolás közben a böngésző kezeli a kurzort. A zárolás feloldása után a következő egérmozgás jeleníti meg újra.
 
+## Töltőképernyő (w11)
+
+Kapcsolódás közben a Wavecom szalagjele újra és újra megszövi magát. Hibánál és a játék végén a teljes jel áll. Csökkentett mozgás beállításnál nincs animáció. A lap ikonja a két szalagból hajtott play jel.
+
 ## Játékvezérlés
 
 A Rust híd WebRTC és WebSocket kapcsolaton is csak a kontroller adatait, az IDR kérést és a `WebState` állapotból a [chiaki-ng 1.10.1 alapértelmezett játékbillentyűit](https://github.com/streetpea/chiaki-ng/blob/v1.10.1/gui/src/settings.cpp#L2235-L2266) továbbítja. A billentyűk módosítók nélkül jutnak el a játékhoz. A nyers billentyűesemény, a beillesztett szöveg, az egér, a képernyőérintés és a toll nem jut át. A kontroller érintőpadja használható. Ha WebRTC kapcsolaton két másodpercig nem érkezik friss billentyűállapot, a híd felengedi a lenyomott játékbillentyűket.

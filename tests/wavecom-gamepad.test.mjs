@@ -29,7 +29,7 @@ const loadViewer = compileFunction("return " + stripTypeScriptTypes(`({${update}
 function player(t, allowed) {
     const noop = () => {}
     const button = { hidden: true }
-    const element = { setAttribute: noop, addEventListener: noop, querySelector: () => ({}), close: noop }
+    const element = { classList: { add: noop }, setAttribute: noop, addEventListener: noop, querySelector: () => ({}), close: noop }
     const audio = Object.assign(new EventTarget(), {
         muted: true, paused: true, volume: 1, readyState: 4,
         play: t.mock.fn(async () => {

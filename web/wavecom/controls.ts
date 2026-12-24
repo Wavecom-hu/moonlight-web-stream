@@ -218,6 +218,7 @@ export function createControls(stopPropagationOn: (element: HTMLElement) => void
             hide()
             audioButton.hidden = true
             document.getElementById("wc-message")!.textContent = message
+            status.classList.add("wc-ended")
             status.hidden = false
         },
     }

@@ -105,6 +105,32 @@ body:has(.stream-keyboard-simulated:not(.hidden)) #wc-bar {
     overflow: auto;
 }
 #wc-status h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); }
+#wc-mark {
+    display: block;
+    width: min(60vw, 20rem);
+    margin: 0 auto 2rem;
+    overflow: visible;
+}
+/* Betöltés közben a szalag újra és újra megszövi a jelet. A végén a teljes jel áll. */
+#wc-mark mask path {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 74;
+    stroke-dasharray: 1 1;
+    animation: wc-weave 3.6s cubic-bezier(.6, 0, .3, 1) infinite backwards;
+}
+#wc-mark #wc-m2 path { animation-delay: .22s; }
+#wc-mark #wc-m3 path { animation-delay: .44s; }
+#wc-mark #wc-m4 path { animation-delay: .66s; }
+@keyframes wc-weave {
+    0% { stroke-dashoffset: 1; }
+    22%, 68% { stroke-dashoffset: 0; }
+    90%, 100% { stroke-dashoffset: -1; }
+}
+.wc-ended #wc-mark mask path { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    #wc-mark mask path { animation: none !important; }
+}
 #wc-message { max-width: 40ch; margin: 1rem auto 1.5rem; }
 
 #wc-bar, #wc-actions {
