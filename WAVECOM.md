@@ -69,4 +69,13 @@ npm run build
 
 A `Cargo.wasm.lock` a generált WASM csomag függőségeit rögzíti, az `npm run build` ezt másolja a helyére. Nélküle a kiadás a fordítás napján elérhető csomagverzióktól függne. Szándékos frissítéskor a fordítás utáni `rust_modules/wasm/Cargo.lock` fájlt vedd át.
 
+A w10 óta a `web-server` program is ebből a forrásból készül, mert a bemenet szűrése benne van. Ugyanebben a konténerben futtasd:
+
+```sh
+cargo test --locked --bin web-server
+cargo build --release --locked --bin web-server
+```
+
+A csomagba a `target/release/web-server` kerül.
+
 A fordítás előállítja a TypeScript és WASM kötéseket, majd a webpack a `dist/` könyvtárba ír. A cím formáját a webpack ellenőrzi. Kiadás előtt ellenőrizd a díjmentes, bejelentkezés nélküli letöltést és a forráscsomag teljességét is.
